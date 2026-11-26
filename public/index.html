@@ -10205,7 +10205,17 @@ function WsDrafts({p, items, act}){
   const [musicOpen, setMusicOpen] = useState(false);
   const planned = p.music && p.music.track;
   const [musicPick, setMusicPick] = useState(null);
-  useEffect(()=>{ if(musicOpen) setMusicPick(planned || null); else setMusicPick(null); }, [musicOpen]);
+  const [musicSeed, setMusicSeed] = useState(null); // {track, init}: a song (and its settings) picked from the music history
+  useEffect(()=>{ if(musicOpen) setMusicPick(musicSeed ? musicSeed.track : planned || null); else { setMusicPick(null); setMusicSeed(null); } }, [musicOpen]);
+  // Open the music editor on the shown draft with a song from the history, its start, volumes and fade already set.
+  function reuseMusic(m){
+    const track = {...m, src: undefined};
+    if(musicOpen) setMusicPick(track);
+    setMusicSeed({track, init:m}); setMusicOpen(true);
+    setTimeout(()=>{ const el = document.getElementById("ws-music-panel"); el && el.scrollIntoView({behavior:"smooth", block:"center"}); }, 50);
+  }
+  const musicInit = musicPick && musicSeed && musicSeed.track.id===musicPick.id ? musicSeed.init
+    : musicPick && draft && draft.media && draft.media.music && draft.media.music.id===musicPick.id ? draft.media.music : null;
   // The draft's video without music, so a song can be swapped without stacking two songs.
   const sourceDraft = draft && draft.media && draft.media.music && draft.media.music.sourceUrl ? draft.media.music.sourceUrl : draft && draft.media && draft.media.fileUrl;
   async function saveMusicDraft(blob, settings, setBusy){
@@ -10226,11 +10236,11 @@ function WsDrafts({p, items, act}){
         </div>
         {uploadBtn}
       </div>}
-      {musicOpen && draft && <div style={{border:"1px solid var(--violet)", borderRadius:12, padding:12, marginBottom:14, background:"var(--surface)"}}>
+      {musicOpen && draft && <div id="ws-music-panel" style={{border:"1px solid var(--violet)", borderRadius:12, padding:12, marginBottom:14, background:"var(--surface)"}}>
         <div style={{fontWeight:600, fontSize:13.5, marginBottom:4}}>🎵 Add music to draft {draft.cut}</div>
         <div style={{fontSize:12, color:"var(--ink-mute)", marginBottom:10}}>The music is mixed into a copy, saved as <b>draft {(drafts.reduce((m,x)=>Math.max(m, x.cut||0), 0)+1)}</b>, so everyone reviews the final sound before approving.{planned && musicPick && musicPick.id===planned.id ? " This is the song picked in the plan." : ""}</div>
         {musicPick ? <>
-          <MusicFitter key={musicPick.id} videoUrl={sourceDraft} duration={draft.media && draft.media.duration} track={musicPick} init={draft.media && draft.media.music && draft.media.music.id===musicPick.id ? draft.media.music : null} applyLabel={"Save as draft "+(drafts.reduce((m,x)=>Math.max(m, x.cut||0), 0)+1)} onApply={saveMusicDraft}/>
+          <MusicFitter key={musicPick.id+(musicInit? "_"+musicInit.start+"_"+musicInit.musicVol+"_"+musicInit.origVol : "")} videoUrl={sourceDraft} duration={draft.media && draft.media.duration} track={musicPick} init={musicInit} applyLabel={"Save as draft "+(drafts.reduce((m,x)=>Math.max(m, x.cut||0), 0)+1)} onApply={saveMusicDraft}/>
           <div style={{display:"flex", gap:8, marginTop:10}}><Button size="sm" variant="text" onClick={()=>setMusicPick(null)}>Choose another song</Button><Button size="sm" variant="subtle" onClick={()=>setMusicOpen(false)}>Close</Button></div>
         </> : <MusicSearch selectedId={planned && planned.id} onPick={setMusicPick} onClose={()=>setMusicOpen(false)}/>}
       </div>}
@@ -10246,6 +10256,8 @@ function WsDrafts({p, items, act}){
         <WsPlayer key={draft.id} draft={draft} items={items} seekTo={seekTo} apiRef={vapi} onTime={t=>{ pos.current = {cut:draft.cut, t, draftId:draft.id}; }}/>
         <WsReviewChat items={items} act={act} drafts={drafts} draft={draft} onJump={jump} vapi={vapi}/>
       </div>}
+      {draft && <WsMusicHistory drafts={drafts} draft={draft} planned={planned} dState={dState} onShow={id=>setSel(id)}
+        onReuse={!locked && dState(draft)!=="filed" && dState(draft)!=="approved" ? reuseMusic : null}/>}
       {draft && (dState(draft)==="draft" || dState(draft)==="changes") && (
         <div style={{borderTop:"1px solid var(--border)", marginTop:14, paddingTop:14, display:"flex", alignItems:"center", gap:10, flexWrap:"wrap"}}>
           <div style={{fontSize:12.5, color: openNotes? "var(--amber)":"var(--green)", flex:"1 1 200px"}}>{draft.changes ? "Changes were asked for on this draft — upload a new draft, or send this one again. " : ""}{openNotes? openNotes+" to-do"+(openNotes>1?"s":"")+" not fixed yet" : "All to-dos fixed"} · anyone except the uploader can approve · you can send more than one draft</div>
@@ -10372,6 +10384,46 @@ function WsPlayer({draft, items, seekTo, apiRef, onTime}){
       <div style={{fontSize:11.5, color:"var(--ink-mute)", marginTop:6}}>Draft {draft.cut} · {wsUser(draft.author).name} · {wsAgo(draft.createdAt)}</div>
     </div>
   );
+}
+
+// Music history: every draft that has a song mixed in, with the song, where it starts, the volumes and what happened to
+// that draft — so a song can be listened to again, or reused (same settings) on the draft being worked on.
+const WS_DSTATE_LABEL = {draft:["Draft", "var(--ink-mute)"], waiting:["Waiting for approval", "var(--blue)"], changes:["Changes requested", "var(--amber)"], approved:["Approved", "var(--green)"], filed:["In the library", "var(--green)"]};
+function WsMusicHistory({drafts, draft, planned, dState, onShow, onReuse}){
+  const used = drafts.filter(d=>d.media && d.media.music).sort((a,b)=>b.cut-a.cut);
+  const [playing, setPlaying] = useState(null);
+  useEffect(()=>()=>stopMusicPreview(), []);
+  if(!used.length && !planned) return null;
+  function listen(key, m){
+    if(playing===key){ stopMusicPreview(); setPlaying(null); return; }
+    stopMusicPreview(); const a = new Audio(musicAudioUrl(m));
+    a.addEventListener("loadedmetadata", ()=>{ a.currentTime = Number(m.start)||0; }, {once:true});
+    a.play().catch(()=>{}); a.onended = ()=>setPlaying(null); MUSIC_PREVIEW = a; setPlaying(key);
+  }
+  const fromCut = m=>{ const d = m.sourceUrl && drafts.find(x=>x.media && x.media.fileUrl===m.sourceUrl); return d ? d.cut : null; };
+  const btn = {border:"1px solid var(--border)", background:"var(--surface)", color:"var(--ink-soft)", borderRadius:8, padding:"4px 10px", fontSize:12, fontWeight:600, cursor:"pointer", whiteSpace:"nowrap"};
+  const row = (key, m, d)=>{
+    const st = d ? WS_DSTATE_LABEL[dState(d)] : null, mine = d && d.id===draft.id, fc = m.start!=null ? fromCut(m) : null;
+    return (
+      <div key={key} style={{display:"flex", alignItems:"center", gap:10, flexWrap:"wrap", padding:"9px 10px", borderRadius:10, border:"1px solid "+(mine? "var(--violet)" : "var(--border)"), background: mine? "var(--violet-soft)" : "var(--surface)"}}>
+        {d ? <button onClick={()=>onShow(d.id)} title="Show this draft" style={{...btn, color:"var(--blue)", background:"var(--blue-soft)", border:"none", fontWeight:700}}>Draft {d.cut}</button>
+          : <span style={{...btn, cursor:"default", border:"none", background:"var(--surface-2)"}}>Planned</span>}
+        <div style={{flex:"1 1 220px", minWidth:0, lineHeight:1.4}}>
+          <div style={{fontSize:13}}><b>{m.title}</b> — {m.artist}{st && <span style={{marginLeft:8, fontSize:11, fontWeight:700, color:st[1]}}>{st[0]}</span>}</div>
+          <div style={{fontSize:11.5, color:"var(--ink-mute)"}}>{m.start!=null ? <>Song from {fmtSecs(m.start)} · music {m.musicVol}% · original sound {m.origVol}%{m.fade? " · fade-out" : ""}{fc? " · made from draft "+fc : ""}</> : "Picked in the plan — not added to a draft yet"}{m.licenseLabel? " · "+m.licenseLabel : ""}</div>
+        </div>
+        <button onClick={()=>listen(key, m)} style={btn}>{playing===key ? "■ Stop" : "▶ Listen"}</button>
+        {onReuse && <button onClick={()=>{ stopMusicPreview(); setPlaying(null); onReuse(m); }} style={{...btn, color:"var(--violet)", borderColor:"var(--violet)"}}>{mine ? "Edit music" : "Use on draft "+draft.cut}</button>}
+      </div>);
+  };
+  return (
+    <div style={{borderTop:"1px solid var(--border)", marginTop:14, paddingTop:12}}>
+      <div style={{display:"flex", alignItems:"center", gap:6, marginBottom:8}}><span style={{color:"var(--violet)", display:"inline-flex"}}><Icon name="musicNote" size={15}/></span><b style={{fontSize:13.5}}>Music history</b><span style={{fontSize:11.5, color:"var(--ink-mute)"}}>· {used.length ? used.length+" draft"+(used.length>1?"s":"")+" with music" : "no music added yet"}</span></div>
+      <div style={{display:"flex", flexDirection:"column", gap:6}}>
+        {used.map(d=>row(d.id, d.media.music, d))}
+        {planned && !used.some(d=>d.media.music.id===planned.id) && row("planned", planned, null)}
+      </div>
+    </div>);
 }
 
 // One review chat for every draft of this video. A message can be pinned to a second of a draft (a to-do the creator

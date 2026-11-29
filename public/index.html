@@ -1839,6 +1839,7 @@ function MakeSettings(){
         <span style={{width:8, height:8, borderRadius:8, background: st.configured? "var(--green)" : "var(--border)", flexShrink:0}}/>
         <span style={{fontSize:12.5, color: st.configured? "var(--ink)" : "var(--ink-mute)", whiteSpace:"nowrap"}}>{st.configured? "Connected" : "Not set"}</span>
         {dir==="pull" && byPlat[p] && <span style={{fontSize:11.5, color:"var(--ink-mute)", whiteSpace:"nowrap"}}>· {byPlat[p].count} posts · {fmtDate(byPlat[p].at,{day:"numeric", month:"short"})}</span>}
+        {dir==="pull" && byPlat[p] && byPlat[p].insights && <span title={byPlat[p].insights.error || ""} style={{fontSize:11.5, color: byPlat[p].insights.failed? "var(--red)" : "var(--green)", whiteSpace:"nowrap"}}>· views {byPlat[p].insights.failed? (byPlat[p].insights.ok? byPlat[p].insights.failed+" missing" : "failed") : "✓"}</span>}
         {dir==="pull" && canEdit && byPlat[p] && <ConfirmButton size="sm" confirmLabel="Clear" disabled={busy} onConfirm={()=>clearStats(p)} style={{padding:"2px 8px", fontSize:11.5}}>Clear stats</ConfirmButton>}
         {canEdit && <span style={{marginLeft:"auto", display:"inline-flex", gap:10}}>
           <button onClick={()=>setEdit({dir, platform:p, value:""})} style={{border:"none", background:"none", color:"var(--accent)", fontSize:12, fontWeight:600, cursor:"pointer", padding:0}}>{st.configured? "Change" : "Add"}</button>
@@ -8717,7 +8718,7 @@ function AnalyticsPage(){
           ))}
         </div>
         <span style={{flex:"1 1 260px"}}>{src==="real"
-          ? <>Real results from Make for {realPosts.length} post{realPosts.length===1?"":"s"} ({[...new Set(realPosts.map(p=>p.platform))].map(p=>PLATFORM_META[p].label).join(", ")}){realData && realData.lastPull? " · updated "+fmtDateTime(realData.lastPull.at) : ""}.{realPosts.some(p=>p.platform==="facebook")? " Facebook only reports reactions, so its views and engagement rate show as 0." : ""}</>
+          ? <>Real results from Make for {realPosts.length} post{realPosts.length===1?"":"s"} ({[...new Set(realPosts.map(p=>p.platform))].map(p=>PLATFORM_META[p].label).join(", ")}){realData && realData.lastPull? " · updated "+fmtDateTime(realData.lastPull.at) : ""}.{realPosts.some(p=>p.platform==="facebook" && !p.views)? " Facebook views show once its Page token is set up." : ""}</>
           : <>These are realistic sample numbers so you can explore the reports and forecaster.{realPosts.length? "" : " Connect Make in Settings and pull stats to see your real results here."}</>}</span>
       </div>
 

@@ -2073,6 +2073,37 @@ async function triggerAnalyticsPull(env, { trigger }) {
 }
 
 const num = (v) => { const n = Number(v); return Number.isFinite(n) ? Math.round(n) : 0; };
+
+// Facebook views + reach. Make's Facebook app can't read Page insights, so Creator Studio asks the Graph API itself with a
+// Page access token (Cloudflare secret FB_PAGE_TOKEN). Newer metric names first; older ones as a fallback.
+const FB_GRAPH = "https://graph.facebook.com/v23.0/";
+const FB_METRIC_SETS = [
+  { views: "post_media_view", reach: "post_total_media_view_unique" },
+  { views: "post_impressions", reach: "post_impressions_unique" },
+];
+async function fbPostInsights(env, ids) {
+  const token = env.FB_PAGE_TOKEN;
+  const out = { map: {}, ok: 0, failed: 0, error: null };
+  if (!token || !ids.length) return out;
+  const one = async (id) => {
+    for (const set of FB_METRIC_SETS) {
+      try {
+        const r = await fetch(FB_GRAPH + encodeURIComponent(id) + "/insights?metric=" + set.views + "," + set.reach + "&access_token=" + encodeURIComponent(token));
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || d.error) { out.error = String((d.error && d.error.message) || ("HTTP " + r.status)).slice(0, 300); continue; }
+        const val = (name) => { const m = (d.data || []).find((x) => x.name === name); const v = m && m.values && m.values[0] && m.values[0].value; return typeof v === "number" ? v : (v && typeof v === "object" ? Object.values(v).reduce((a, b) => a + (Number(b) || 0), 0) : null); };
+        const views = val(set.views), reach = val(set.reach);
+        if (views == null && reach == null) continue;
+        out.map[id] = { views: views || 0, reach: reach || 0 };
+        out.ok++;
+        return;
+      } catch (e) { out.error = String(e.message || e).slice(0, 300); }
+    }
+    out.failed++;
+  };
+  for (let i = 0; i < ids.length; i += 5) await Promise.all(ids.slice(i, i + 5).map(one));
+  return out;
+}
 const dec = (s) => { try { return decodeURIComponent(String(s || "").replace(/\+/g, " ")); } catch (e) { return String(s || ""); } };
 const normLink = (u) => String(u || "").split("?")[0].replace(/\/+$/, "").toLowerCase();
 // Dates arrive as ISO text (Instagram, Facebook, YouTube) or Unix seconds (TikTok via HasData).
@@ -2112,9 +2143,10 @@ async function handleMakeCallback(request, env, ctx) {
       if (v && v.postUrl) byLink.set(normLink(v.postUrl), it.id);
     }
     const day = londonDay();
+    const fb = platform === "facebook" && env.FB_PAGE_TOKEN ? await fbPostInsights(env, posts.filter((p) => p && p.id).map((p) => String(p.id))) : null;
     for (const p of posts) {
       if (!p || !p.id) continue;
-      const m = p.m || {};
+      const m = { ...(p.m || {}), ...((fb && fb.map[String(p.id)]) || {}) };
       const row = {
         id: String(p.id).slice(0, 80), permalink: String(p.permalink || "").slice(0, 300), caption: dec(p.caption).slice(0, 500),
         type: String(p.type || p.mediaType || "").slice(0, 20), thumb: dec(p.thumb).slice(0, 1000), at: toIsoDate(p.at),
@@ -2145,7 +2177,7 @@ async function handleMakeCallback(request, env, ctx) {
     await env.DB.prepare("UPDATE make_jobs SET status = 'done', detail = ?2, updated_at = ?3 WHERE id = ?1").bind(job.id, JSON.stringify(detail), now).run();
     const prev = (await kvGet(env, "make_last_pull")) || {};
     await kvSet(env, "make_last_pull", { at: now, jobId: job.id, platforms: { ...(prev.jobId === job.id ? prev.platforms : {}), [platform]: posts.length },
-      byPlatform: { ...(prev.byPlatform || {}), [platform]: { at: now, count: posts.length } } });
+      byPlatform: { ...(prev.byPlatform || {}), [platform]: { at: now, count: posts.length, ...(fb ? { insights: { ok: fb.ok, failed: fb.failed, error: fb.failed ? fb.error : null } } : {}) } } });
     return json({ ok: true, saved: posts.length });
   }
 

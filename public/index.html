@@ -149,7 +149,7 @@ const PRIORITY_META = {
 const ROLE_META = {
   creator:{label:"Creator"}, manager:{label:"Social Media Manager"},
   approver:{label:"Approver"}, admin:{label:"Administrator"},
-  video:{label:"Video Creator"},
+  video:{label:"Video Creator"}, reviews:{label:"Google Reviews"},
 };
 const PERMS = {
   creator:   {create:true, edit:true, submit:true, approve:false, schedule:false, manageTeam:false, manageSettings:false},
@@ -158,6 +158,8 @@ const PERMS = {
   admin:     {create:true, edit:true, submit:true, approve:true, schedule:true, manageTeam:true, manageSettings:true},
   // New video creators: only the Dashboard, Team Chat, the Workspace and the Content Library (plus their own account and alerts).
   video:     {create:false, edit:false, submit:false, approve:false, schedule:false, manageTeam:false, manageSettings:false, wsApprove:false, only:["dashboard","chat","workspace","library","settings"]},
+  // Google Reviews: her own dashboard (tasks, notes, today's reviews), Google reviews, and only the Team Chat messages that tag her.
+  reviews:   {create:false, edit:false, submit:false, approve:false, schedule:false, manageTeam:false, manageSettings:false, wsApprove:false, reviewReply:true, only:["dashboard","reviews","chat","settings"]},
 };
 const canGo = (perms, route)=> !perms.only || perms.only.includes(route);
 
@@ -1366,6 +1368,7 @@ const NAV_ITEMS = [
   {id:"calendar", label:"Content Calendar", short:"Calendar", icon:"calendar", tile:true},
   {id:"queue", label:"Approval Queue", short:"Approvals", icon:"queue", tile:true},
   {id:"workspace", label:"Workspace", short:"Workspace", icon:"workspace", tile:true},
+  {id:"reviews", label:"Google Reviews", icon:"comment", ownRole:true}, // only for roles that list it (Google Reviews)
   {id:"chat", label:"Team Chat", icon:"chat"},
   {id:"engagement", label:"Engagement", icon:"heart"},
   {id:"library", label:"Content Library", icon:"grid"},
@@ -1387,6 +1390,7 @@ function Sidebar({open, onClose}){
   // Workspace badge: cuts waiting for my approval, plus approved cuts of mine that still need their file name.
   const [wsWaiting, setWsWaiting] = useState(0);
   useEffect(()=>{
+    if(!canGo(perms, "workspace")) return;
     let alive = true;
     const check = ()=>{ if(document.hidden) return; fetch("/api/workspace", {cache:"no-store"}).then(r=>r.ok? r.json() : null).then(d=>{
       if(!alive || !d) return;
@@ -1397,12 +1401,12 @@ function Sidebar({open, onClose}){
   }, [user.id, state.route]);
 
   // Engagement badge: urgent Instagram comments, recent Google reviews without a reply, and ManyChat "wants a person".
-  const [engWaiting, setEngWaiting] = useState({open:0, urgent:0});
-  const engAllowed = canGo(perms, "engagement");
+  const [engWaiting, setEngWaiting] = useState({open:0, urgent:0, reviews:0, reviewsLow:0});
+  const engAllowed = canGo(perms, "engagement") || canGo(perms, "reviews");
   useEffect(()=>{
     if(!engAllowed) return;
     let alive = true;
-    const check = ()=>{ if(document.hidden) return; fetch("/api/engage/count", {cache:"no-store"}).then(r=>r.ok? r.json() : null).then(d=>{ if(alive && d) setEngWaiting({open:d.badge||0, urgent:!!d.badgeUrgent}); }).catch(()=>{}); };
+    const check = ()=>{ if(document.hidden) return; fetch("/api/engage/count", {cache:"no-store"}).then(r=>r.ok? r.json() : null).then(d=>{ if(alive && d) setEngWaiting({open:d.badge||0, urgent:!!d.badgeUrgent, reviews:(d.reviews && d.reviews.todo)||0, reviewsLow:(d.reviews && d.reviews.low)||0}); }).catch(()=>{}); };
     check(); const t = setInterval(check, 60000);
     return ()=>{ alive = false; clearInterval(t); };
   }, [engAllowed, state.route]);
@@ -1420,7 +1424,7 @@ function Sidebar({open, onClose}){
       </div>
 
       <nav style={{flex:1, overflowY:"auto", padding:"12px 12px 8px"}}>
-        {NAV_ITEMS.filter(it=>!it.tile).slice(0,1).concat([{tiles:true}], NAV_ITEMS.filter(it=>!it.tile && canGo(perms, it.id)).slice(1)).map(it=>{
+        {NAV_ITEMS.filter(it=>!it.tile).slice(0,1).concat(NAV_ITEMS.some(t=>t.tile && canGo(perms, t.id)) ? [{tiles:true}] : [], NAV_ITEMS.filter(it=>!it.tile && canGo(perms, it.id) && (!it.ownRole || (perms.only && perms.only.includes(it.id)))).slice(1)).map(it=>{
           if(it.tiles) return (
             <div key="tiles" style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:6, margin:"8px 0 12px"}}>
               {NAV_ITEMS.filter(t=>t.tile && canGo(perms, t.id)).map(t=>{
@@ -1449,6 +1453,7 @@ function Sidebar({open, onClose}){
               <Icon name={it.icon} size={17}/>
               <span style={{flex:1}}>{it.label}</span>
               {it.id==="chat" && chat.unread>0 && <span title={chat.mentionUnread? "You were mentioned" : "Unread messages"} style={{background: chat.mentionUnread? "var(--red)" : "var(--accent)", color:"#fff", fontSize:10.5, fontWeight:700, borderRadius:99, padding:"1px 7px"}}>{chat.mentionUnread? "@"+chat.mentionUnread : chat.unread}</span>}
+              {it.id==="reviews" && engWaiting.reviews>0 && <span title="Google reviews waiting for a reply" style={{background: engWaiting.reviewsLow? "var(--red)" : "var(--accent)", color:"#fff", fontSize:10.5, fontWeight:700, borderRadius:99, padding:"1px 7px"}}>{engWaiting.reviews>99 ? "99+" : engWaiting.reviews}</span>}
               {it.id==="engagement" && engWaiting.open>0 && <span title={engWaiting.urgent? "Something urgent is waiting" : "Comments or reviews waiting"} style={{background: engWaiting.urgent? "var(--red)" : "var(--accent)", color:"#fff", fontSize:10.5, fontWeight:700, borderRadius:99, padding:"1px 7px"}}>{engWaiting.open}</span>}
               {it.id==="workspace" && wsWaiting>0 && <span title="Waiting for you" style={{background:"var(--blue)", color:"#fff", fontSize:10.5, fontWeight:700, borderRadius:99, padding:"1px 7px"}}>{wsWaiting}</span>}
               {it.id==="queue" && pendingCount>0 && !locked && <span style={{background:"var(--accent)", color:"#fff", fontSize:10.5, fontWeight:700, borderRadius:99, padding:"1px 7px"}}>{pendingCount}</span>}
@@ -8871,6 +8876,9 @@ function AnalyticsPage(){
         </Card>
       </div>
 
+      <SectionTitle>Google Business &amp; Reviews</SectionTitle>
+      <GoogleAnalyticsSection days={days}/>
+
       {/* Every post, sortable */}
       <Card style={{padding:0, overflow:"hidden", marginBottom:16}}>
         <div style={{display:"flex", alignItems:"center", justifyContent:"space-between", gap:10, flexWrap:"wrap", padding:"14px 18px 12px"}}>
@@ -10791,7 +10799,7 @@ function EngagementPage(){
 }
 
 /* Write, draft with AI, send. Used for Instagram comments and Google reviews. */
-function EngReplyBox({kind, id, canSend, cantSendNote, initial="", onSent, onCancel}){
+function EngReplyBox({kind, id, canSend, cantSendNote, initial="", onSent, onCancel, snippets}){
   const eg = useEngage();
   const [text, setText] = useState(initial);
   const [ai, setAi] = useState(null);
@@ -10817,6 +10825,11 @@ function EngReplyBox({kind, id, canSend, cantSendNote, initial="", onSent, onCan
       </div>}
       <div style={{display:"flex", gap:8, marginTop:8, flexWrap:"wrap", alignItems:"center"}}>
         <Button size="sm" icon="zap" disabled={!!busy} onClick={draft}>{busy==="draft" ? "Writing…" : text ? "Redo with AI" : "Draft with AI"}</Button>
+        {snippets && snippets.length>0 && <select value="" onChange={e=>{ const sn = snippets.find(x=>x.id===e.target.value); if(sn) setText(t=> t.trim() ? t.replace(/\s+$/, "")+(/^[a-z]/.test(sn.text) ? " " : "\n\n")+sn.text : sn.text); }}
+          title="Add a saved snippet to the end of your reply" style={{padding:"5px 8px", borderRadius:8, border:"1px solid var(--border)", background:"var(--surface)", color:"var(--ink)", fontSize:12.5, maxWidth:170}}>
+          <option value="">Insert snippet…</option>
+          {[...new Set(snippets.map(x=>x.group || "Other"))].map(g=><optgroup key={g} label={g}>{snippets.filter(x=>(x.group || "Other")===g).map(x=><option key={x.id} value={x.id}>{x.text.slice(0, 60)}</option>)}</optgroup>)}
+        </select>}
         <Button size="sm" variant="primary" icon="send" disabled={!!busy || !text.trim() || !canSend} onClick={send}>{busy==="send" ? "Sending…" : "Send reply"}</Button>
         {onCancel && <Button size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>}
         {!canSend && cantSendNote && <span style={{fontSize:12, color:"var(--ink-mute)"}}>{cantSendNote}</span>}
@@ -10893,64 +10906,410 @@ function EngComments({onChange}){
 }
 
 const engStars = n => n ? "★".repeat(n)+"☆".repeat(Math.max(0, 5-n)) : "";
+/* ---------- Google reviews: one place to read, filter and answer every review (Engagement → Reviews and the Google Reviews page) ---------- */
+const REV_WHEN = [["today","Today"],["yesterday","Yesterday"],["7","7 days"],["30","30 days"],["all","All"]];
+const REV_STATUS = [["todo","To reply"],["replied","Replied"],["done","No reply needed"],["all","All"]];
+const REV_STARS = [["","All stars"],["5","5★"],["4","4★"],["3","3★"],["low","1–2★"]];
+const REV_MOOD = {great:["Great","var(--green)","var(--green-soft)"], good:["Good","var(--green)","var(--green-soft)"], mixed:["Mixed","var(--amber)","var(--amber-soft)"], poor:["Needs attention","var(--red)","var(--red-soft)"]};
+// Google doesn't give a link to a single review, so the name opens the branch on Google Maps (Reviews → Newest finds it).
+const revGoogleLink = b => "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent("SANJUGO "+engBranchName(b)+" London");
+const revDayOf = iso => iso ? engLondonDay(iso) : "";
+function revMatch(r, f){
+  const today = engLondonDay(Date.now()), yesterday = engLondonDay(Date.now()-86400000);
+  const day = revDayOf(r.createdAt);
+  if(f.when==="today" && day!==today) return false;
+  if(f.when==="yesterday" && day!==yesterday) return false;
+  if((f.when==="7" || f.when==="30") && Date.now()-new Date(r.createdAt||0).getTime() > Number(f.when)*86400000) return false;
+  if(f.branch && r.branch!==f.branch) return false;
+  if(f.stars==="low" ? !(r.stars && r.stars<=2) : f.stars && r.stars!==Number(f.stars)) return false;
+  if(f.text==="text" && !r.comment) return false;
+  if(f.text==="notext" && r.comment) return false;
+  if(f.q){ const q = f.q.toLowerCase(); if(!((r.comment||"").toLowerCase().includes(q) || (r.reviewer||"").toLowerCase().includes(q) || (r.reply||"").toLowerCase().includes(q))) return false; }
+  return true;
+}
+const revStatusOf = r => r.reply || r.replyState==="sending" ? "replied" : r.done ? "done" : "todo";
+
 function EngReviews({reviewer, onChange}){
   const eg = useEngage();
-  const [filter, setFilter] = useState("todo");
-  const [branch, setBranch] = useState("");
+  const {state} = useApp();
+  const wide = !useIsNarrow(1080);
+  const phone = useIsNarrow(640);
+  const row = {display:"flex", gap:6, alignItems:"center", ...(phone ? {flexWrap:"nowrap", overflowX:"auto", margin:"0 -12px", padding:"0 12px"} : {flexWrap:"wrap"})};
   const [data, setData] = useState(null);
+  const [f, setF] = useState({when:"all", status:"todo", stars:"", branch:"", text:"", q:"", sort:"new"});
   const [open, setOpen] = useState(null);
   const [busy, setBusy] = useState("");
-  const load = ()=>eg.get("/reviews?filter="+filter+"&branch="+branch).then(setData).catch(e=>eg.toast(e.message, "danger"));
+  const [side, setSide] = useState(null); // narrow screens: which box is open
+  const [snips, setSnips] = useState(null);
+  const set = patch => setF(x=>({...x, ...patch}));
+  const load = ()=>eg.get("/reviews?filter=all&limit=800").then(setData).catch(e=>eg.toast(e.message, "danger"));
+  const loadSnips = ()=>eg.get("/reviews/snippets").then(setSnips).catch(()=>setSnips({list:[]}));
   const sending = !!(data && data.items.some(i=>i.replyState==="sending"));
-  useEffect(()=>{ setData(null); load(); }, [filter, branch]);
-  useEffect(()=>{ const t = setInterval(()=>{ if(!document.hidden) load(); }, sending ? 8000 : 60000); return ()=>clearInterval(t); }, [filter, branch, sending]);
+  useEffect(()=>{ load(); loadSnips(); }, []);
+  useEffect(()=>{ const t = setInterval(()=>{ if(!document.hidden) load(); }, sending ? 8000 : 60000); return ()=>clearInterval(t); }, [sending]);
   async function pull(){ setBusy("pull"); try{ await eg.post("reviews/pull"); eg.toast("Checking Google — new reviews show up in a minute"); setTimeout(load, 20000); setTimeout(load, 45000); }catch(e){ eg.toast(e.message, "danger"); } setBusy(""); }
   async function act(path, name, msg){ setBusy(name); try{ await eg.post(path, {name}); msg && eg.toast(msg); await load(); onChange && onChange(); }catch(e){ eg.toast(e.message, "danger"); } setBusy(""); }
-  const summary = (data && data.summary) || {};
+
+  const items = (data && data.items) || [];
+  const base = items.filter(r=>revMatch(r, f));
+  const statusCount = k => k==="all" ? base.length : base.filter(r=>revStatusOf(r)===k).length;
+  const shown = base.filter(r=>f.status==="all" || revStatusOf(r)===f.status)
+    .sort((a,b)=> f.sort==="old" ? new Date(a.createdAt)-new Date(b.createdAt) : f.sort==="low" ? (a.stars||9)-(b.stars||9) || new Date(b.createdAt)-new Date(a.createdAt) : new Date(b.createdAt)-new Date(a.createdAt));
+  const whenCount = k => items.filter(r=>revMatch(r, {...f, when:k}) && revStatusOf(r)==="todo").length;
+  const filtersOn = f.stars || f.branch || f.text || f.q || f.when!=="all";
   const last = data && data.lastPull;
+  // After sending, jump to the next review that still needs a reply.
+  const nextAfter = name => { const i = shown.findIndex(r=>r.name===name); const rest = shown.slice(i+1).concat(shown.slice(0, Math.max(0, i))); const n = rest.find(r=>revStatusOf(r)==="todo" && r.name!==name); return n ? n.name : null; };
+
+  const sideBoxes = <>
+    <RevWeekSummary onKeyword={k=>set({q:k})}/>
+    <RevSnippets data={snips} onSaved={setSnips}/>
+  </>;
   return (
     <div>
-      <div style={{display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(150px, 1fr))", gap:10, marginBottom:14}}>
-        {ENG_BRANCHES.map(([k, l])=>{ const s = summary[k]; const on = branch===k;
-          return <Card key={k} onClick={()=>setBranch(on ? "" : k)} style={{padding:"12px 14px", border:"1px solid "+(on? "var(--accent)" : "var(--border)")}}>
-            <div style={{fontSize:12, fontWeight:700, color:"var(--ink-mute)"}}>{l}</div>
-            <div style={{display:"flex", alignItems:"baseline", gap:6, marginTop:4}}><span className="num font-display" style={{fontSize:22, fontWeight:600}}>{s && s.avg ? Number(s.avg).toFixed(1) : "—"}</span><span style={{color:"var(--amber)", fontSize:13}}>★</span></div>
-            <div style={{fontSize:12, color:"var(--ink-mute)"}}>{s && s.total ? fmtNum(s.total)+" reviews" : "Not checked yet"}</div>
-          </Card>; })}
+      <RevBranchStrip phone={phone} summary={(data && data.summary) || {}} growth={(data && data.growth) || {}} items={items} branch={f.branch} onBranch={b=>set({branch: f.branch===b ? "" : b})}
+        right={<>
+          <span style={{fontSize:11.5, color: last && last.error ? "var(--red)" : "var(--ink-mute)", whiteSpace:"nowrap"}}>{last ? (last.error ? "Last check failed" : "Checked "+engAgo(last.at)) : ""}</span>
+          <Button size="sm" variant="ghost" icon="refresh" disabled={busy==="pull"} onClick={pull} style={{padding:"4px 9px"}}>Check now</Button>
+        </>}/>
+      {last && last.error && <div style={{fontSize:12, color:"var(--red)", marginBottom:10}}>{last.error}</div>}
+      <div style={{display:"grid", gridTemplateColumns: wide ? "minmax(0,1fr) 330px" : "minmax(0,1fr)", gap:16, alignItems:"start"}}>
+        <div style={{minWidth:0}}>
+          <Card style={{padding:12, marginBottom:12}}>
+            <div className="cf-noscrollbar" style={row}>
+              {REV_WHEN.map(([k,l])=>{ const n = k==="all" ? 0 : whenCount(k);
+                return <ChipToggle key={k} active={f.when===k} onClick={()=>set({when:k})}>{l}{n>0 && <span className="num" style={{fontSize:10.5, fontWeight:700, color:"var(--accent)"}}>{n}</span>}</ChipToggle>; })}
+            </div>
+            <div className="cf-noscrollbar" style={{...row, marginTop:8}}>
+              {REV_STATUS.map(([k,l])=><ChipToggle key={k} active={f.status===k} onClick={()=>set({status:k})}>{l}<span className="num" style={{fontSize:10.5, fontWeight:700, color:"var(--ink-mute)"}}>{statusCount(k)}</span></ChipToggle>)}
+            </div>
+            <div style={phone ? {display:"grid", gridTemplateColumns:"1fr 1fr", gap:6, marginTop:8} : {display:"flex", gap:8, flexWrap:"wrap", alignItems:"center", marginTop:8}}>
+              <Select value={f.stars} onChange={v=>set({stars:v})} options={REV_STARS.map(([value,label])=>({value, label}))} style={{flex:"0 1 120px"}}/>
+              <Select value={f.branch} onChange={v=>set({branch:v})} options={[{value:"", label:"All branches"}, ...ENG_BRANCHES.map(([value,label])=>({value, label}))]} style={{flex:"0 1 140px"}}/>
+              <Select value={f.text} onChange={v=>set({text:v})} options={[{value:"", label:"With or without text"},{value:"text", label:"With text"},{value:"notext", label:"Rating only"}]} style={{flex:"0 1 170px"}}/>
+              <Select value={f.sort} onChange={v=>set({sort:v})} options={[{value:"new", label:"Newest first"},{value:"old", label:"Oldest first"},{value:"low", label:"Lowest stars first"}]} style={{flex:"0 1 150px"}}/>
+              <div style={{position:"relative", flex:"1 1 160px", minWidth:140, gridColumn: phone ? "1 / -1" : undefined}}>
+                <Icon name="search" size={14} style={{position:"absolute", left:10, top:9, color:"var(--ink-mute)"}}/>
+                <input value={f.q} onChange={e=>set({q:e.target.value})} placeholder="Search words or names" style={{width:"100%", padding:"7px 10px 7px 30px", borderRadius:8, border:"1px solid var(--border)", background:"var(--surface)", color:"var(--ink)", fontSize:13}}/>
+              </div>
+              {filtersOn && <Button size="sm" variant="text" onClick={()=>set({when:"all", stars:"", branch:"", text:"", q:""})}>Clear filters</Button>}
+            </div>
+          </Card>
+          {!wide && <div style={{display:"flex", gap:6, marginBottom:12}}>
+            {[["week","This week"],["snips","Reply snippets"]].map(([k,l])=><ChipToggle key={k} active={side===k} onClick={()=>setSide(side===k ? null : k)}>{l}</ChipToggle>)}
+          </div>}
+          {!wide && side==="week" && <div style={{marginBottom:12}}><RevWeekSummary onKeyword={k=>set({q:k})}/></div>}
+          {!wide && side==="snips" && <div style={{marginBottom:12}}><RevSnippets data={snips} onSaved={setSnips}/></div>}
+          {!data ? <div style={{display:"grid", gap:10}}><Skeleton h={120}/><Skeleton h={120}/></div>
+            : !shown.length ? <Card><EmptyState icon="check" title={f.status==="todo" && !filtersOn ? "Every review has a reply" : "No reviews match"} subtitle={f.status==="todo" && !filtersOn ? "Google is checked every 4 hours (8am–10pm). New 1–2 star reviews also go to Team Chat." : "Try another day or clear the filters."}/></Card>
+            : <div style={{display:"grid", gap:12}}>
+                <div style={{fontSize:12, color:"var(--ink-mute)"}}>{shown.length} review{shown.length===1?"":"s"}</div>
+                {shown.map(r=><RevCard key={r.name} r={r} reviewer={reviewer} busy={busy===r.name} replying={open===r.name} snippets={(snips && snips.list) || []}
+                  onReply={()=>setOpen(r.name)} onCancel={()=>setOpen(null)} onAct={act}
+                  onSent={()=>{ const n = f.status==="todo" ? nextAfter(r.name) : null; setOpen(n); load(); onChange && onChange(); if(n) setTimeout(()=>{ const el = document.getElementById("rev-"+n); el && el.scrollIntoView({behavior:"smooth", block:"center"}); }, 150); }}/>)}
+              </div>}
+        </div>
+        {wide && <div className="cf-noscrollbar" style={{display:"grid", gap:14, position:"sticky", top:12, maxHeight:"calc(100vh - 24px)", overflowY:"auto", alignContent:"start"}}>{sideBoxes}</div>}
       </div>
-      <div style={{display:"flex", gap:6, marginBottom:14, flexWrap:"wrap", alignItems:"center"}}>
-        {[["todo","To reply"],["low","1–3 stars"],["replied","Replied"],["all","All"]].map(([k,l])=><ChipToggle key={k} active={filter===k} onClick={()=>setFilter(k)}>{l}</ChipToggle>)}
-        <span style={{flex:1}}/>
-        <span style={{fontSize:12, color: last && last.error ? "var(--red)" : "var(--ink-mute)"}}>{last ? (last.error ? "Last check failed: "+last.error : "Checked "+engAgo(last.at)) : ""}</span>
-        <Button size="sm" icon="refresh" disabled={busy==="pull"} onClick={pull}>Check now</Button>
+    </div>
+  );
+}
+
+/* The three branches in one small line: rating, total reviews and how many came in this week. */
+function RevBranchStrip({summary, growth, items, branch, onBranch, right, phone}){
+  const weekAgo = Date.now()-7*86400000;
+  return (
+    <div className="cf-noscrollbar" style={{display:"flex", gap:8, alignItems:"center", marginBottom:12, ...(phone ? {flexWrap:"nowrap", overflowX:"auto", flexShrink:0} : {flexWrap:"wrap"})}}>
+      {ENG_BRANCHES.map(([k, l])=>{ const s = summary[k] || {}; const g = growth[k] || {}; const on = branch===k;
+        const week = g.week!=null ? g.week : items.filter(r=>r.branch===k && new Date(r.createdAt||0).getTime()>weekAgo).length;
+        return <button key={k} onClick={()=>onBranch(k)} title={on ? "Show all branches" : "Only "+l}
+          style={{flexShrink:0, display:"inline-flex", alignItems:"center", gap:6, padding:"5px 10px", borderRadius:99, border:"1px solid "+(on? "var(--accent)" : "var(--border)"), background: on? "var(--accent-soft)" : "var(--surface)", color:"var(--ink)", fontSize:12.5, cursor:"pointer", whiteSpace:"nowrap"}}>
+          <b style={{fontWeight:600}}>{l}</b>
+          <span className="num">{s.avg ? Number(s.avg).toFixed(1) : "—"}<span style={{color:"var(--amber)"}}>★</span></span>
+          <span className="num" style={{color:"var(--ink-mute)"}}>{s.total ? fmtNum(s.total) : ""}</span>
+          {week>0 && <span className="num" style={{color:"var(--green)", fontWeight:600}}>+{week} this week</span>}
+        </button>; })}
+      <span style={{flex:1}}/>
+      {right}
+    </div>
+  );
+}
+
+function RevCard({r, reviewer, busy, replying, snippets, onReply, onCancel, onSent, onAct}){
+  const low = r.stars && r.stars<=2;
+  const status = revStatusOf(r);
+  const when = r.createdAt ? new Date(r.createdAt).toLocaleString("en-GB", {weekday:"short", day:"numeric", month:"short", hour:"2-digit", minute:"2-digit"}) : "";
+  return (
+    <Card style={{padding:14, border:"1px solid "+(status==="todo" && low ? "color-mix(in srgb, var(--red) 45%, transparent)" : replying ? "var(--accent)" : "var(--border)")}}>
+      <div id={"rev-"+r.name} style={{display:"flex", gap:12, alignItems:"center", scrollMarginTop:80}}>
+        <EngFace p={{name:r.reviewer, pic:r.photo}} size={36}/>
+        <div style={{flex:1, minWidth:0}}>
+          <a href={revGoogleLink(r.branch)} target="_blank" rel="noopener noreferrer" title={"Open SANJUGO "+engBranchName(r.branch)+" on Google Maps — the review is under Reviews → Newest"}
+            style={{fontWeight:600, fontSize:13.5, color:"var(--ink)", textDecoration:"none", display:"inline-flex", alignItems:"center", gap:4, maxWidth:"100%"}}>
+            <span style={{overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}>{r.reviewer}</span><Icon name="external" size={12} style={{color:"var(--ink-mute)", flexShrink:0}}/>
+          </a>
+          <div style={{fontSize:12, color:"var(--ink-mute)"}}><span style={{color:"var(--amber)", letterSpacing:1}}>{engStars(r.stars)}</span> · {engBranchName(r.branch)} · <span title={when}>{r.createdAt ? engAgo(r.createdAt) : ""}</span></div>
+        </div>
+        {status==="todo" && <EngChip color={low ? "var(--red)" : "var(--accent)"} soft={low ? "var(--red-soft)" : "var(--accent-soft)"}>To reply</EngChip>}
       </div>
-      {!data ? <div style={{display:"grid", gap:10}}><Skeleton h={120}/><Skeleton h={120}/></div>
-        : !data.items.length ? <Card><EmptyState icon="check" title={filter==="todo" ? "Every review has a reply" : "Nothing here"} subtitle={filter==="todo" ? "Google is checked every 4 hours (8am–10pm). New 1–2 star reviews also go to Team Chat." : null}/></Card>
-        : <div style={{display:"grid", gap:12}}>{data.items.map(r=>{
-            const replying = open===r.name;
-            return (
-              <Card key={r.name} style={{padding:14, border:"1px solid "+(!r.reply && r.stars && r.stars<=2 ? "color-mix(in srgb, var(--red) 45%, transparent)" : "var(--border)")}}>
-                <div style={{display:"flex", gap:12, alignItems:"center"}}>
-                  <EngFace p={{name:r.reviewer, pic:r.photo}} size={36}/>
-                  <div style={{flex:1, minWidth:0}}>
-                    <div style={{fontWeight:600, fontSize:13.5, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}>{r.reviewer}</div>
-                    <div style={{fontSize:12, color:"var(--ink-mute)"}}><span style={{color:"var(--amber)", letterSpacing:1}}>{engStars(r.stars)}</span> · {engBranchName(r.branch)} · {r.createdAt ? engAgo(r.createdAt) : ""}</div>
-                  </div>
-                </div>
-                {r.comment ? <div style={{fontSize:14, lineHeight:1.5, marginTop:10, whiteSpace:"pre-wrap", wordBreak:"break-word"}}>{r.comment}</div> : <div style={{fontSize:13, color:"var(--ink-mute)", marginTop:8, fontStyle:"italic"}}>Rating only, no text</div>}
-                {r.reply && <div style={{marginTop:10, padding:"8px 11px", background:"var(--accent-soft)", borderRadius:10, fontSize:13, lineHeight:1.5, whiteSpace:"pre-wrap"}}><b>Our reply:</b> {r.reply}</div>}
-                <EngReplyState item={r}/>
-                {r.done && !r.reply && <div style={{marginTop:8}}><EngChip>No reply needed</EngChip></div>}
-                {replying
-                  ? <EngReplyBox kind="review" id={r.name} canSend={reviewer} cantSendNote="Only admins and approvers can send review replies." initial={r.reply || ""} onCancel={()=>setOpen(null)} onSent={()=>{ setOpen(null); load(); onChange && onChange(); }}/>
-                  : r.replyState!=="sending" && <div style={{display:"flex", gap:8, marginTop:10, flexWrap:"wrap"}}>
-                      <Button size="sm" variant={!r.reply && !r.done ? "primary" : "ghost"} icon={r.reply ? "edit" : "comment"} onClick={()=>setOpen(r.name)}>{r.reply ? "Edit reply" : r.replyState==="failed" ? "Try again" : "Reply"}</Button>
-                      {reviewer && !r.reply && !r.done && <Button size="sm" variant="ghost" disabled={busy===r.name} onClick={()=>act("reviews/done", r.name)}>No reply needed</Button>}
-                      {reviewer && r.done && !r.reply && <Button size="sm" variant="ghost" icon="undo" disabled={busy===r.name} onClick={()=>act("reviews/reopen", r.name)}>Back to To reply</Button>}
-                    </div>}
-              </Card>
-            );
-          })}</div>}
+      {r.comment ? <div style={{fontSize:14, lineHeight:1.5, marginTop:10, whiteSpace:"pre-wrap", wordBreak:"break-word"}}>{r.comment}</div> : <div style={{fontSize:13, color:"var(--ink-mute)", marginTop:8, fontStyle:"italic"}}>Rating only, no text</div>}
+      {r.reply && <div style={{marginTop:10, padding:"8px 11px", background:"var(--accent-soft)", borderRadius:10, fontSize:13, lineHeight:1.5, whiteSpace:"pre-wrap"}}>
+        <b>Our reply</b>{r.repliedByName || r.replyAt ? <span style={{color:"var(--ink-mute)", fontWeight:400}}> · {[r.repliedByName, r.replyAt && engAgo(r.replyAt)].filter(Boolean).join(" · ")}</span> : null}<br/>{r.reply}</div>}
+      <EngReplyState item={r}/>
+      {r.done && !r.reply && <div style={{marginTop:8}}><EngChip>No reply needed{r.doneByName ? " · "+r.doneByName : ""}</EngChip></div>}
+      {replying
+        ? <EngReplyBox kind="review" id={r.name} canSend={reviewer} cantSendNote="Only admins, approvers and the Google Reviews team can send review replies." initial={r.reply || ""} snippets={snippets} onCancel={onCancel} onSent={onSent}/>
+        : r.replyState!=="sending" && <div style={{display:"flex", gap:8, marginTop:10, flexWrap:"wrap"}}>
+            <Button size="sm" variant={status==="todo" ? "primary" : "ghost"} icon={r.reply ? "edit" : "comment"} onClick={onReply}>{r.reply ? "Edit reply" : r.replyState==="failed" ? "Try again" : "Reply"}</Button>
+            {reviewer && status==="todo" && <Button size="sm" variant="ghost" disabled={busy} onClick={()=>onAct("reviews/done", r.name)}>No reply needed</Button>}
+            {reviewer && r.done && !r.reply && <Button size="sm" variant="ghost" icon="undo" disabled={busy} onClick={()=>onAct("reviews/reopen", r.name)}>Back to To reply</Button>}
+          </div>}
+    </Card>
+  );
+}
+
+/* Weekly AI summary: how each branch did, what guests loved / complained about, the words they used most. */
+function RevWeekSummary({onKeyword, compact}){
+  const eg = useEngage();
+  const [d, setD] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(()=>{ eg.get("/reviews/digest").then(setD).catch(()=>setD({empty:true})); }, []);
+  async function refresh(){ setBusy(true); try{ setD(await eg.post("reviews/digest")); }catch(e){ eg.toast(e.message, "danger"); } setBusy(false); }
+  const title = <div style={{display:"flex", alignItems:"center", gap:8, marginBottom:8}}>
+    <Icon name="bulb" size={16} style={{color:"var(--accent)"}}/>
+    <div style={{fontWeight:700, fontSize:14, flex:1}}>This week</div>
+    {!compact && <Button size="sm" variant="text" disabled={busy} onClick={refresh}>{busy ? "Writing…" : d && !d.empty ? "Refresh" : "Make summary"}</Button>}
+  </div>;
+  if(!d) return <Card style={{padding:14}}>{title}<Skeleton h={80}/></Card>;
+  if(d.empty) return <Card style={{padding:14}}>{title}<div style={{fontSize:12.5, color:"var(--ink-mute)", lineHeight:1.5}}>A short summary of the last 7 days of reviews — what's going well and what to fix at each branch. Made automatically every Monday.</div></Card>;
+  const fromTo = d.from ? fmtDate(d.from, {day:"numeric", month:"short"})+" – "+fmtDate(d.at, {day:"numeric", month:"short"}) : "";
+  return (
+    <Card style={{padding:14}}>
+      {title}
+      <div style={{fontSize:11.5, color:"var(--ink-mute)", marginTop:-4, marginBottom:8}}>{fromTo} · {d.count} review{d.count===1?"":"s"}</div>
+      {d.error && <div style={{fontSize:12.5, color:"var(--red)", marginBottom:8}}>{d.error}</div>}
+      {d.headline && <div style={{fontSize:13.5, lineHeight:1.5, fontWeight:500, marginBottom:10}}>{d.headline}</div>}
+      <div style={{display:"grid", gap:8}}>
+        {ENG_BRANCHES.map(([k, l])=>{ const b = (d.branches||{})[k] || {}; const st = (d.stats||{})[k]; const mood = REV_MOOD[b.mood];
+          if(!st && !(b.good||[]).length && !(b.bad||[]).length) return null;
+          return <div key={k} style={{borderTop:"1px solid var(--border)", paddingTop:8}}>
+            <div style={{display:"flex", alignItems:"center", gap:6, flexWrap:"wrap"}}>
+              <b style={{fontSize:13}}>{l}</b>
+              {st && <span className="num" style={{fontSize:12, color:"var(--ink-mute)"}}>{st.n} new · {st.avg ? st.avg.toFixed(1)+"★" : "—"}{st.bad ? " · "+st.bad+" low" : ""}</span>}
+              <span style={{flex:1}}/>
+              {mood && <EngChip color={mood[1]} soft={mood[2]}>{mood[0]}</EngChip>}
+            </div>
+            {!compact && (b.good||[]).map((x,i)=><div key={"g"+i} style={{fontSize:12.5, lineHeight:1.45, marginTop:4, display:"flex", gap:6}}><span style={{color:"var(--green)"}}>＋</span><span>{x}</span></div>)}
+            {!compact && (b.bad||[]).map((x,i)=><div key={"b"+i} style={{fontSize:12.5, lineHeight:1.45, marginTop:4, display:"flex", gap:6}}><span style={{color:"var(--red)"}}>－</span><span>{x}</span></div>)}
+          </div>; })}
+      </div>
+      {!compact && (d.keywords||[]).length>0 && <div style={{marginTop:10}}>
+        <div style={{fontSize:11.5, fontWeight:700, color:"var(--ink-mute)", marginBottom:5}}>Guests mentioned</div>
+        <div style={{display:"flex", gap:5, flexWrap:"wrap"}}>{d.keywords.map(k=><button key={k} onClick={()=>onKeyword && onKeyword(k)} title="Show reviews that mention this"
+          style={{fontSize:12, padding:"2px 8px", borderRadius:99, border:"1px solid var(--border)", background:"var(--surface-2)", color:"var(--ink)", cursor:"pointer"}}>{k}</button>)}</div>
+      </div>}
+      {!compact && d.tip && <div style={{marginTop:10, fontSize:12.5, lineHeight:1.45, background:"var(--accent-soft)", borderRadius:8, padding:"7px 10px"}}><b>Tip:</b> {d.tip}</div>}
+      <div style={{fontSize:11, color:"var(--ink-mute)", marginTop:8}}>Written by AI from the reviews — double-check before quoting it.</div>
+    </Card>
+  );
+}
+
+/* Reply snippets and keywords the team copies into replies — grouped, editable by anyone who answers reviews. */
+function RevSnippets({data, onSaved}){
+  const eg = useEngage();
+  const [edit, setEdit] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const list = (data && data.list) || [];
+  const groups = [...new Set(list.map(s=>s.group || "Other"))];
+  async function save(){
+    setBusy(true);
+    try{ const d = await eg.post("reviews/snippets", {snippets: edit.filter(s=>s.text.trim())}); onSaved(d); setEdit(null); eg.toast("Snippets saved for the team"); }catch(e){ eg.toast(e.message, "danger"); }
+    setBusy(false);
+  }
+  const input = {width:"100%", padding:"6px 9px", borderRadius:8, border:"1px solid var(--border)", background:"var(--surface)", color:"var(--ink)", fontSize:12.5, fontFamily:"inherit"};
+  return (
+    <Card style={{padding:14}}>
+      <div style={{display:"flex", alignItems:"center", gap:8, marginBottom:8}}>
+        <Icon name="file" size={16} style={{color:"var(--accent)"}}/>
+        <div style={{fontWeight:700, fontSize:14, flex:1}}>Reply snippets</div>
+        {!edit && data && <Button size="sm" variant="text" onClick={()=>setEdit(list.map(s=>({...s})))}>Edit</Button>}
+      </div>
+      {!data ? <Skeleton h={60}/> : edit ? <div style={{display:"grid", gap:10}}>
+          {edit.map((s, i)=>(
+            <div key={s.id} style={{display:"grid", gap:5, paddingBottom:10, borderBottom:"1px solid var(--border)"}}>
+              <div style={{display:"flex", gap:6}}>
+                <input value={s.group} onChange={e=>setEdit(x=>x.map((y,j)=>j===i ? {...y, group:e.target.value} : y))} placeholder="Group, e.g. Thank you" maxLength={40} style={input}/>
+                <Button size="sm" variant="ghost" icon="trash" onClick={()=>setEdit(x=>x.filter((_,j)=>j!==i))} style={{padding:"4px 8px"}}/>
+              </div>
+              <textarea value={s.text} onChange={e=>setEdit(x=>x.map((y,j)=>j===i ? {...y, text:e.target.value} : y))} rows={3} maxLength={1200} placeholder="Text or keywords to copy" style={{...input, resize:"vertical", lineHeight:1.45}}/>
+            </div>))}
+          <div style={{display:"flex", gap:6, flexWrap:"wrap"}}>
+            <Button size="sm" icon="plus" onClick={()=>setEdit(x=>[...x, {id:"n"+Date.now().toString(36), group: (x[x.length-1]||{}).group || "", text:""}])}>Add</Button>
+            <span style={{flex:1}}/>
+            <Button size="sm" variant="ghost" onClick={()=>setEdit(null)}>Cancel</Button>
+            <Button size="sm" variant="primary" disabled={busy} onClick={save}>Save</Button>
+          </div>
+        </div>
+        : !list.length ? <div style={{fontSize:12.5, color:"var(--ink-mute)"}}>Nothing saved yet. Click Edit to add thank-you lines, sign-offs or keywords you use a lot.</div>
+        : <div style={{display:"grid", gap:10}}>{groups.map(g=>(
+            <div key={g}>
+              <div style={{fontSize:11.5, fontWeight:700, color:"var(--ink-mute)", marginBottom:4, textTransform:"uppercase", letterSpacing:".04em"}}>{g}</div>
+              <div style={{display:"grid", gap:5}}>{list.filter(s=>(s.group || "Other")===g).map(s=>(
+                <button key={s.id} onClick={()=>revCopy(s.text, eg.toast)} title="Click to copy"
+                  style={{textAlign:"left", fontSize:12.5, lineHeight:1.45, padding:"6px 9px", borderRadius:8, border:"1px solid var(--border)", background:"var(--surface-2)", color:"var(--ink)", cursor:"copy", whiteSpace:"pre-wrap", wordBreak:"break-word"}}>{s.text}</button>))}</div>
+            </div>))}
+          <div style={{fontSize:11, color:"var(--ink-mute)"}}>Click to copy. While replying, use “Insert snippet”. Shared with everyone who answers reviews.</div>
+        </div>}
+    </Card>
+  );
+}
+function revCopy(text, toast){
+  try{ navigator.clipboard.writeText(text).then(()=>toast("Copied"), ()=>toast("Couldn't copy — select it and copy by hand", "warn")); }catch(e){ toast("Couldn't copy — select it and copy by hand", "warn"); }
+}
+
+/* The Google Reviews page (the Google Reviews role's main page). */
+function ReviewsPage(){
+  return (
+    <div>
+      <PageHeader title="Google Reviews" subtitle="Every review for Shoreditch, Angel and Victoria — reply here, with AI drafts and saved snippets"/>
+      <EngReviews reviewer={true}/>
+    </div>
+  );
+}
+
+/* Dashboard for the Google Reviews role: today's numbers, her tasks and notes, and the messages that tag her. */
+function ReviewsDashboard(){
+  const {state, dispatch, chat} = useApp();
+  const eg = useEngage();
+  const me = USERS.find(u=>u.id===state.currentUserId) || {name:""};
+  const [revs, setRevs] = useState(null);
+  const [mine, setMine] = useState(null);
+  const [notes, setNotes] = useState("");
+  const [newTask, setNewTask] = useState("");
+  const [saved, setSaved] = useState("");
+  const saveTimer = useRef(null);
+  useEffect(()=>{
+    const load = ()=>eg.get("/reviews?filter=all&limit=800").then(setRevs).catch(()=>setRevs({items:[]}));
+    load(); const t = setInterval(()=>{ if(!document.hidden) load(); }, 60000);
+    eg.get("/me?userId="+encodeURIComponent(state.currentUserId)).then(d=>{ setMine(d); setNotes(d.notes || ""); }).catch(()=>setMine({notes:"", tasks:[]}));
+    return ()=>clearInterval(t);
+  }, []);
+  const save = async patch=>{ try{ const d = await eg.post("me", patch); setMine(d); setSaved("Saved"); setTimeout(()=>setSaved(""), 1500); }catch(e){ eg.toast(e.message, "danger"); } };
+  const onNotes = v=>{ setNotes(v); setSaved("…"); clearTimeout(saveTimer.current); saveTimer.current = setTimeout(()=>save({notes:v}), 900); };
+  const tasks = (mine && mine.tasks) || [];
+  const setTasks = list=>{ setMine(m=>({...m, tasks:list})); save({tasks:list}); };
+  const items = (revs && revs.items) || [];
+  const today = engLondonDay(Date.now());
+  const todo = items.filter(r=>revStatusOf(r)==="todo");
+  const n = {
+    today: items.filter(r=>revDayOf(r.createdAt)===today).length,
+    todo: todo.length, low: todo.filter(r=>r.stars && r.stars<=2).length,
+    mineToday: items.filter(r=>r.reply && r.repliedBy===state.currentUserId && r.replyAt && revDayOf(r.replyAt)===today).length,
+  };
+  const go = ()=>dispatch({type:"SET_ROUTE", route:"reviews"});
+  const tagged = (chat && chat.messages ? chat.messages : []).filter(m=>(m.mentions||[]).includes(state.currentUserId) && m.author!==state.currentUserId).slice(-5).reverse();
+  const hour = new Date().getHours();
+  const hello = (hour<12 ? "Good morning" : hour<18 ? "Good afternoon" : "Good evening")+(me.name ? ", "+me.name.split(" ")[0] : "");
+  const authorName = id => id==="system" ? "Creator Studio" : (USERS.find(u=>u.id===id) || {}).name || "Someone";
+  return (
+    <div>
+      <PageHeader title={hello} subtitle={!revs ? "Checking Google reviews…" : n.todo ? `${n.todo} review${n.todo===1?"":"s"} waiting for a reply${n.low ? ` — ${n.low} with 1–2 stars, start with those` : ""}` : "Every review has a reply — lovely work ✨"}
+        action={<Button variant="primary" icon="comment" onClick={go}>Reply to reviews</Button>}/>
+      <div style={{display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(150px, 1fr))", gap:10, marginBottom:16}}>
+        <StatTile icon="bell" label="New today" value={revs ? n.today : "…"} sub="Google reviews" onClick={go} hint="Open"/>
+        <StatTile icon="comment" label="Waiting for a reply" value={revs ? n.todo : "…"} sub="last 30 days" onClick={go} hint="Reply"/>
+        <StatTile icon="warn" label="1–2 stars waiting" value={revs ? n.low : "…"} sub={n.low ? "reply to these first" : "none — great"} color={n.low ? "var(--red)" : undefined} onClick={go} hint="Open"/>
+        <StatTile icon="check" label="You replied today" value={revs ? n.mineToday : "…"} sub="replies sent"/>
+      </div>
+      <div style={{display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(300px, 1fr))", gap:14, alignItems:"start"}}>
+        <Card style={{padding:16}}>
+          <div style={{fontWeight:700, fontSize:14, marginBottom:10}}>My tasks</div>
+          <div style={{display:"flex", gap:6, marginBottom:10}}>
+            <input value={newTask} onChange={e=>setNewTask(e.target.value)} onKeyDown={e=>{ if(e.key==="Enter" && newTask.trim()){ setTasks([{id:"t"+Date.now().toString(36), text:newTask.trim(), done:false, at:new Date().toISOString()}, ...tasks]); setNewTask(""); } }}
+              placeholder="Add a task and press Enter" maxLength={300} style={{flex:1, minWidth:0, padding:"8px 10px", borderRadius:8, border:"1px solid var(--border)", background:"var(--surface)", color:"var(--ink)", fontSize:13}}/>
+            <Button size="sm" variant="primary" icon="plus" disabled={!newTask.trim()} onClick={()=>{ setTasks([{id:"t"+Date.now().toString(36), text:newTask.trim(), done:false, at:new Date().toISOString()}, ...tasks]); setNewTask(""); }}>Add</Button>
+          </div>
+          {!mine ? <Skeleton h={50}/> : !tasks.length ? <div style={{fontSize:12.5, color:"var(--ink-mute)"}}>No tasks. Things you add here also show in your morning and evening reminders.</div>
+            : <div style={{display:"grid", gap:2}}>{[...tasks.filter(t=>!t.done), ...tasks.filter(t=>t.done)].map(t=>(
+                <div key={t.id} style={{display:"flex", alignItems:"center", gap:9, padding:"6px 2px", borderTop:"1px solid var(--border)"}}>
+                  <input type="checkbox" checked={!!t.done} onChange={()=>setTasks(tasks.map(x=>x.id===t.id ? {...x, done:!x.done} : x))} style={{width:16, height:16, accentColor:"var(--accent)", flexShrink:0}}/>
+                  <span style={{flex:1, fontSize:13.5, textDecoration: t.done ? "line-through" : "none", color: t.done ? "var(--ink-mute)" : "var(--ink)", wordBreak:"break-word"}}>{t.text}</span>
+                  <button onClick={()=>setTasks(tasks.filter(x=>x.id!==t.id))} title="Remove" style={{border:"none", background:"none", color:"var(--ink-mute)", cursor:"pointer", padding:2}}><Icon name="x" size={14}/></button>
+                </div>))}</div>}
+        </Card>
+        <Card style={{padding:16}}>
+          <div style={{display:"flex", alignItems:"center", marginBottom:10}}>
+            <div style={{fontWeight:700, fontSize:14, flex:1}}>My notes</div>
+            <span style={{fontSize:11.5, color:"var(--ink-mute)"}}>{saved}</span>
+          </div>
+          <textarea value={notes} onChange={e=>onNotes(e.target.value)} rows={8} maxLength={8000} placeholder="Anything to remember — only you see these notes."
+            style={{width:"100%", borderRadius:10, border:"1px solid var(--border)", padding:10, fontSize:13.5, fontFamily:"inherit", lineHeight:1.5, resize:"vertical", background:"var(--surface)", color:"var(--ink)"}}/>
+        </Card>
+        <RevWeekSummary compact/>
+        <Card style={{padding:16}}>
+          <div style={{display:"flex", alignItems:"center", marginBottom:10}}>
+            <div style={{fontWeight:700, fontSize:14, flex:1}}>Messages for you</div>
+            <Button size="sm" variant="text" onClick={()=>dispatch({type:"SET_ROUTE", route:"chat"})}>Team Chat</Button>
+          </div>
+          {!tagged.length ? <div style={{fontSize:12.5, color:"var(--ink-mute)"}}>When someone tags you in Team Chat, it shows here.</div>
+            : <div style={{display:"grid", gap:8}}>{tagged.map(m=>(
+                <button key={m.id} onClick={()=>dispatch({type:"SET_ROUTE", route:"chat"})} style={{textAlign:"left", border:"1px solid var(--border)", background:"var(--surface-2)", borderRadius:10, padding:"8px 10px", cursor:"pointer", color:"var(--ink)"}}>
+                  <div style={{fontSize:11.5, color:"var(--ink-mute)", marginBottom:2}}>{authorName(m.author)} · {engAgo(m.createdAt)}</div>
+                  <div style={{fontSize:13, lineHeight:1.4, overflow:"hidden", display:"-webkit-box", WebkitLineClamp:3, WebkitBoxOrient:"vertical"}}>{m.text}</div>
+                </button>))}</div>}
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+/* Analytics → Google Business and Google Reviews (admins). */
+function GoogleAnalyticsSection({days}){
+  const eg = useEngage();
+  const [rev, setRev] = useState(null);
+  const [maps, setMaps] = useState(null);
+  const d = Math.max(1, Math.min(400, days||30));
+  useEffect(()=>{ setRev(null); eg.get("/reviews/stats?days="+d).then(setRev).catch(()=>setRev({error:true})); }, [d]);
+  useEffect(()=>{ eg.get("/maps").then(setMaps).catch(()=>setMaps({error:true})); }, []);
+  const pct = (a, b) => !b ? null : Math.round(((a - b) / b) * 100);
+  const t = rev && rev.total || {}, p = rev && rev.prev || {};
+  const gbpTotals = (()=>{ if(!maps || !maps.branches) return null; const out = {views:0, actions:0, viewsBefore:0, actionsBefore:0, any:false};
+    for(const b of Object.values(maps.branches)){ if(!b || !b.hasData) continue; out.any = true; out.views += b.totals.views||0; out.viewsBefore += b.before.views||0;
+      for(const m of ["directions","calls","website","bookings","menu","orders"]){ out.actions += b.totals[m]||0; out.actionsBefore += b.before[m]||0; } }
+    return out; })();
+  const row = (label, value, delta, color) => <div style={{display:"flex", alignItems:"center", gap:8, padding:"7px 0", borderTop:"1px solid var(--border)", fontSize:13}}>
+    <span style={{flex:1, color:"var(--ink-soft)"}}>{label}</span><b className="num" style={{color: color||"var(--ink)"}}>{value}</b>{delta!==undefined && <EngDelta p={delta}/>}</div>;
+  return (
+    <div className="cf-an-grid" style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:16, marginBottom:16}}>
+      <Card style={{padding:18}}>
+        <div style={{display:"flex", alignItems:"center", gap:8, marginBottom:2}}><PlatformIcon platform="gbp" size={14}/><div style={{fontSize:14.5, fontWeight:700}}>Google Business</div></div>
+        <div style={{fontSize:12, color:"var(--ink-mute)", marginBottom:10}}>Last 28 days on Google Search and Maps, all branches · vs the 28 days before</div>
+        {!maps ? <Skeleton h={120}/> : !gbpTotals || !gbpTotals.any ? <div style={{fontSize:12.5, color:"var(--ink-mute)"}}>No Google Maps numbers yet — they arrive every Monday.</div> : <>
+          {row("Views on Google", fmtNum(gbpTotals.views), pct(gbpTotals.views, gbpTotals.viewsBefore))}
+          {row("Actions (directions, calls, website, menu…)", fmtNum(gbpTotals.actions), pct(gbpTotals.actions, gbpTotals.actionsBefore))}
+          {ENG_BRANCHES.map(([k, l])=>{ const b = maps.branches[k]; if(!b || !b.hasData) return null;
+            const a = ["directions","calls","website","bookings","menu","orders"].reduce((s, m)=>s+(b.totals[m]||0), 0), ab = ["directions","calls","website","bookings","menu","orders"].reduce((s, m)=>s+(b.before[m]||0), 0);
+            return <React.Fragment key={k}>{row(l+" · views / actions", fmtNum(b.totals.views||0)+" / "+fmtNum(a), pct(a, ab))}</React.Fragment>; })}
+        </>}
+      </Card>
+      <Card style={{padding:18}}>
+        <div style={{display:"flex", alignItems:"center", gap:8, marginBottom:2}}><span style={{color:"var(--amber)"}}>★</span><div style={{fontSize:14.5, fontWeight:700}}>Google Reviews</div></div>
+        <div style={{fontSize:12, color:"var(--ink-mute)", marginBottom:10}}>Last {d} days, all branches · vs the {d} days before{rev && rev.since ? " · counted since "+fmtDate(rev.since, {day:"numeric", month:"short", year:"numeric"}) : ""}</div>
+        {!rev ? <Skeleton h={120}/> : rev.error ? <div style={{fontSize:12.5, color:"var(--ink-mute)"}}>Couldn't load review numbers.</div> : <>
+          <div style={{display:"grid", gridTemplateColumns:"repeat(4, 1fr)", gap:8, marginBottom:8}}>
+            {[["New reviews", fmtNum(t.n||0)], ["Replied", t.n ? Math.round((t.replied||0)/t.n*100)+"%" : "—"], ["Good (4–5★)", fmtNum(t.good||0)], ["Bad (1–3★)", fmtNum(t.bad||0)]].map(([l, v], i)=>(
+              <div key={l} style={{background:"var(--surface-2)", borderRadius:10, padding:"8px 10px"}}>
+                <div className="num" style={{fontSize:19, fontWeight:600, color: i===3 && t.bad ? "var(--red)" : "var(--ink)"}}>{v}</div>
+                <div style={{fontSize:11, color:"var(--ink-mute)"}}>{l}</div>
+              </div>))}
+          </div>
+          {row("Average stars of new reviews", t.avg ? t.avg.toFixed(2)+"★" : "—")}
+          {row("New reviews vs before", fmtNum(t.n||0), pct(t.n||0, p.n||0))}
+          {row("Still waiting for a reply", fmtNum(t.waiting||0), undefined, t.waiting ? "var(--amber)" : undefined)}
+          {ENG_BRANCHES.map(([k, l])=>{ const b = rev.branches[k]; const r = (rev.rating||{})[k];
+            return <React.Fragment key={k}>{row(l, (b ? b.n+" new · "+(b.avg ? Number(b.avg).toFixed(1) : "—")+"★ · "+(b.bad||0)+" bad" : "none")+(r && r.avg ? " · overall "+Number(r.avg).toFixed(1)+"★" : ""))}</React.Fragment>; })}
+        </>}
+      </Card>
     </div>
   );
 }
@@ -12459,10 +12818,10 @@ function App(){
   // Deep links from outside the app (e.g. the Drive content library page, push alerts): #/library?q=G219, #/create?barcode=G219, #/chat, #/queue?tab=changes
   useEffect(()=>{
     const openFromHash = ()=>{
-      const m = /^#\/(library|create|settings|chat|queue|workspace|engagement)(?:\?(.*))?$/.exec(window.location.hash || "");
+      const m = /^#\/(library|create|settings|chat|queue|workspace|engagement|reviews|dashboard)(?:\?(.*))?$/.exec(window.location.hash || "");
       if(!m) return;
       const params = new URLSearchParams(m[2] || "");
-      if(m[1]==="chat") dispatch({type:"SET_ROUTE", route:"chat"});
+      if(m[1]==="chat" || m[1]==="reviews" || m[1]==="dashboard") dispatch({type:"SET_ROUTE", route:m[1]});
       else if(m[1]==="queue") dispatch({type:"SET_ROUTE", route:"queue", queueTab: params.get("tab") || null});
       else if(m[1]==="settings") dispatch({type:"SET_ROUTE", route:"settings", driveReturn: params.get("drive") ? {drive: params.get("drive"), msg: params.get("msg")} : null});
       else if(m[1]==="library") dispatch({type:"SET_ROUTE", route:"library", libraryQuery: params.get("q") || ""});
@@ -12566,16 +12925,19 @@ function App(){
   const ctx = useMemo(()=>({state, dispatch, openDetails: setDetailItem, caps, viewerIsRealAdmin, chat}), [state, caps, viewerIsRealAdmin, chat]);
 
   useEffect(()=>{
-    if((state.route==="create" && !perms.create) || !canGo(perms, state.route==="team" ? "settings" : state.route)) dispatch({type:"SET_ROUTE", route:"dashboard"});
+    // Review alerts link to Engagement → Reviews; the Google Reviews role has its own Reviews page instead.
+    if(state.route==="engagement" && !canGo(perms, "engagement") && canGo(perms, "reviews")) dispatch({type:"SET_ROUTE", route:"reviews"});
+    else if(state.route==="reviews" && !(perms.only && perms.only.includes("reviews"))) dispatch({type:"SET_ROUTE", route:"engagement", engagementTab:"reviews"});
+    else if((state.route==="create" && !perms.create) || !canGo(perms, state.route==="team" ? "settings" : state.route)) dispatch({type:"SET_ROUTE", route:"dashboard"});
   }, [state.route, user.role]);
 
   const pages = {
-    dashboard: <DashboardPage/>, calendar: <ContentCalendarPage/>, queue: <ApprovalQueuePage key={state.queueTab||""}/>,
+    dashboard: user.role==="reviews" ? <ReviewsDashboard/> : <DashboardPage/>, reviews: <ReviewsPage/>, calendar: <ContentCalendarPage/>, queue: <ApprovalQueuePage key={state.queueTab||""}/>,
     create: <CreateContentPage key={JSON.stringify(state.createPrefill||{})}/>, published: <PublishedContentPage/>, analytics: <AnalyticsPage/>,
     team: <SettingsPage/>, settings: <SettingsPage/>, chat: <ChatPage/>, library: <LibraryPage key={state.libraryQuery||""}/>,
     workspace: <WorkspacePage key={state.workspaceProject||""}/>, campaigns: <CampaignsPage/>, engagement: <EngagementPage key={state.engagementTab||""}/>,
   };
-  const titles = {dashboard:"Sanjugo Dashboard", calendar:"Calendar", queue:"Approval Queue", create:"Create Content", published:"Published", analytics:"Analytics", team:"Team", settings:"Settings", chat:"Team Chat", library:"Content Library", workspace:"Workspace", campaigns:"Campaigns", engagement:"Engagement"};
+  const titles = {reviews:"Google Reviews", dashboard:"Sanjugo Dashboard", calendar:"Calendar", queue:"Approval Queue", create:"Create Content", published:"Published", analytics:"Analytics", team:"Team", settings:"Settings", chat:"Team Chat", library:"Content Library", workspace:"Workspace", campaigns:"Campaigns", engagement:"Engagement"};
 
   if(state.lock) return <LockScreen lock={state.lock}/>;
   const accessOn = !!(state.me && state.me.accessEnabled);
@@ -12590,7 +12952,7 @@ function App(){
         <div style={{flex:1, minWidth:0, display:"flex", flexDirection:"column"}}>
           <MobileTopBar onMenu={()=>setSidebarOpen(true)} title={titles[state.route]}/>
           <main style={{flex:1, padding:"26px 28px 60px", maxWidth:1280, width:"100%", margin:"0 auto"}} className="cf-main">
-            {pages[state.route] || <DashboardPage/>}
+            {pages[state.route] || pages.dashboard}
           </main>
         </div>
       </div>

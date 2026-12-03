@@ -129,7 +129,7 @@ export default {
     }
 
     if (url.pathname === "/api/chat") {
-      if (request.method === "GET") return getChat(url, env);
+      if (request.method === "GET") return getChat(url, env, viewer);
       if (request.method === "POST") return postChat(request, env, ctx);
     }
     if ((url.pathname === "/api/chat/react" || url.pathname === "/api/chat/pin") && request.method === "POST") {
@@ -490,7 +490,7 @@ function chatCard(c) {
   return { type: c.type, id };
 }
 
-async function getChat(url, env) {
+async function getChat(url, env, viewer) {
   await ensureChatTable(env);
   const since = Number(url.searchParams.get("since") || 0);
   const changedSince = url.searchParams.get("changed") || "";
@@ -505,7 +505,11 @@ async function getChat(url, env) {
   const pinned = since > 0 ? [] : (await env.DB.prepare("SELECT * FROM chat_messages WHERE pinned_at IS NOT NULL ORDER BY pinned_at DESC LIMIT 30").all()).results || [];
   const seen = new Set((results || []).map((r) => r.id));
   const extra = [...changed, ...pinned].filter((r) => !seen.has(r.id) && seen.add(r.id));
-  return new Response(JSON.stringify({ messages: [...extra, ...(results || [])].map(rowToMessage), serverTime: new Date().toISOString() }), {
+  let messages = [...extra, ...(results || [])].map(rowToMessage);
+  // The Google Reviews role only sees what she wrote and the messages that tag her — not the whole team conversation.
+  const me = viewer && viewer.member;
+  if (me && me.role === "reviews") messages = messages.filter((m) => m.author === me.id || (m.mentions || []).includes(me.id));
+  return new Response(JSON.stringify({ messages, serverTime: new Date().toISOString() }), {
     headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
 }
@@ -1223,7 +1227,8 @@ async function fixArchiveDupes(env, token, limit) {
 // Until ACCESS_TEAM_DOMAIN and ACCESS_AUD are set, the site stays open (demo user switcher) as before.
 // ---------------------------------------------------------------------------
 
-const ROLES = ["creator", "manager", "approver", "admin", "video"]; // video = Video Creator: Dashboard, Team Chat, Workspace, Library only
+const ROLES = ["creator", "manager", "approver", "admin", "video", "reviews"]; // video = Video Creator: Dashboard, Team Chat, Workspace, Library only;
+// reviews = Google Reviews: her own Dashboard, Google reviews, and only the Team Chat messages she is tagged in
 const DEFAULT_TEAM = [
   { id: "u_cyrus", name: "Cyrus", role: "admin" },
   { id: "u_yanyan", name: "Yan Yan", role: "admin" },
@@ -2302,11 +2307,24 @@ async function digestTasks(env) {
   const items = state.contentItems || [];
   const active = members.filter((m) => m.active !== false);
   const reviewerIds = active.filter((m) => m.role === "approver" || m.role === "admin").map((m) => m.id);
+  let reviewsTodo = 0, reviewsLow = 0;
+  if (active.some((m) => m.role === "reviews")) {
+    try {
+      await ensureEngTables(env);
+      const r = await env.DB.prepare("SELECT SUM(reply IS NULL AND done_at IS NULL) AS todo, SUM(reply IS NULL AND done_at IS NULL AND stars <= 2) AS low FROM eng_reviews WHERE created_at >= ?1")
+        .bind(new Date(Date.now() - 30 * 86400e3).toISOString()).first();
+      reviewsTodo = (r && r.todo) || 0; reviewsLow = (r && r.low) || 0;
+    } catch (e) {}
+  }
   const soon = (it) => Object.values(it.variants || {}).some((v) => v && v.scheduledAt && londonTime(v.scheduledAt) - Date.now() < 24 * 3600e3);
   const out = [];
   for (const m of active) {
     const t = []; // {urgent, kind}
-    const video = m.role === "video";
+    const video = m.role === "video" || m.role === "reviews";
+    if (m.role === "reviews") {
+      if (reviewsTodo > 0) t.push({ kind: "review", n: reviewsTodo, urgent: reviewsLow > 0 });
+      for (const x of ((await kvGet(env, "notes_" + m.id)) || {}).tasks || []) if (x && !x.done && x.text) t.push({ kind: "task", title: x.text });
+    }
     if (!video) {
       if (reviewerIds.includes(m.id)) for (const it of items) {
         if (it.status !== "submitted" || !requiredFor(it, reviewerIds).includes(m.id)) continue;
@@ -2318,7 +2336,7 @@ async function digestTasks(env) {
         if (it.status === "failed" || Object.values(it.variants || {}).some((v) => v && v.publishStatus === "failed")) t.push({ kind: "failed", urgent: true, title: it.title });
       }
     }
-    for (const p of projects) {
+    if (m.role !== "reviews") for (const p of projects) {
       const sum = wsSummary(p, byProject.get(p.id) || [], members, m.id);
       for (const r of sum.waiting) if (!video && r.author !== m.id) t.push({ kind: "draft", title: p.title + " (draft " + r.cut + ")" });
       for (const r of sum.approved) if ((r.submitted && r.submitted.by) === m.id || r.author === m.id) t.push({ kind: "name", title: p.title + " (draft " + r.cut + ")" });
@@ -2330,8 +2348,9 @@ async function digestTasks(env) {
   return out;
 }
 const DIGEST_WORDS = { failed: ["failed post", "failed posts"], approve: ["post to approve", "posts to approve"], changes: ["post to fix", "posts to fix"],
-  draft: ["draft to watch", "drafts to watch"], name: ["file to name", "files to name"], vote: ["project to vote on", "projects to vote on"], camp: ["campaign task", "campaign tasks"] };
-const DIGEST_ICON = { failed: "🔴", approve: "✅", changes: "✏️", draft: "🎬", name: "📁", vote: "👍", camp: "📣" };
+  draft: ["draft to watch", "drafts to watch"], name: ["file to name", "files to name"], vote: ["project to vote on", "projects to vote on"], camp: ["campaign task", "campaign tasks"],
+  review: ["Google review to reply to", "Google reviews to reply to"], task: ["task", "tasks"] };
+const DIGEST_ICON = { failed: "🔴", approve: "✅", changes: "✏️", draft: "🎬", name: "📁", vote: "👍", camp: "📣", review: "⭐", task: "📝" };
 const DIGEST_NIGHTS = ["Rest well, tomorrow's a fresh start. 🌙", "Thanks for today — sleep well. 😴", "Switch off and recharge. Good night! ✨", "Great work today. Sweet dreams. 🌙", "Enjoy your evening — it'll keep till tomorrow. 💛"];
 const DIGEST_MORNINGS = ["Start your day — you've got this! 💪", "Let's make it a great one. ☀️", "Coffee first, then let's go! ☕", "Have a brilliant day! ✨"];
 const DIGEST_MORNING_CLEAR = ["Nothing is waiting on you — have a great day! ☀️", "All clear this morning. Enjoy your day! ✨", "You're all caught up. Have a lovely day! 💛"];
@@ -2341,8 +2360,8 @@ function digestMessage(m, tasks, slot, day) {
   const pick = (list) => list[(Number(day.replace(/-/g, "")) + first.length) % list.length];
   const urgent = tasks.filter((x) => x.urgent).length;
   const counts = {};
-  for (const x of tasks) counts[x.kind] = (counts[x.kind] || 0) + 1;
-  const order = ["failed", "approve", "changes", "draft", "name", "vote", "camp"].filter((k) => counts[k]);
+  for (const x of tasks) counts[x.kind] = (counts[x.kind] || 0) + (x.kind === "review" ? x.n || 1 : 1);
+  const order = ["failed", "review", "approve", "changes", "draft", "name", "vote", "camp", "task"].filter((k) => counts[k]);
   const list = order.map((k) => `${DIGEST_ICON[k]} ${counts[k]} ${DIGEST_WORDS[k][counts[k] > 1 ? 1 : 0]}`).join(" · ");
   const n = tasks.length;
   const things = n + (n > 1 ? " things" : " thing");
@@ -4556,8 +4575,9 @@ async function engIn(request, env, url, ctx) {
   return json({ ok: true });
 }
 
-async function engAlert(env, { eventId, title, text, body, url, tag }) {
-  const reviewers = await mcReviewers(env);
+async function engAlert(env, { eventId, title, text, body, url, tag, reviews }) {
+  let reviewers = await mcReviewers(env);
+  if (reviews) reviewers = reviewers.concat((await listTeam(env)).members.filter((m) => m.active && m.role === "reviews").map((m) => ({ id: m.id, name: m.name })));
   const who = reviewers.map((r) => r.id);
   const posted = await postSystemChat(env, { text: text + " " + reviewers.map((r) => "@" + r.name).join(" "), mentions: who, eventId });
   if (posted) await pushToUsers(env, who, { title, body, url, tag }).catch(() => {});
@@ -4596,6 +4616,11 @@ async function engageCron(env) {
   if (!cfg.reviewsPull) return;
   const { hour } = londonClock();
   if (hour < 8 || hour >= 22) return;
+  // Weekly review summary: every Monday from 9am (or whenever the last one is over a week old).
+  const dg = await kvGet(env, "engage_review_digest");
+  const age = dg ? Date.now() - Date.parse(dg.at || 0) : Infinity;
+  const monday = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "short" }).format(new Date()) === "Mon";
+  if (hour >= 9 && (age > 7 * 86400e3 || (monday && age > 20 * 3600e3))) await engReviewDigest(env).catch((e) => console.error("review digest failed", e));
   const last = await kvGet(env, "engage_reviews_pull");
   if (last && Date.now() - Date.parse(last.at || 0) < ENG_REVIEW_EVERY_MS) return;
   await engPullReviews(env, "auto");
@@ -4646,6 +4671,14 @@ async function engageCallback(env, job, body) {
     const summary = (await kvGet(env, "engage_review_summary")) || {};
     summary[location] = { avg: Number(data.averageRating) || null, total: num(data.totalReviewCount), at: now };
     await kvSet(env, "engage_review_summary", summary);
+    // One snapshot per day of each branch's total, so Reviews can show growth ("+12 this week").
+    if (summary[location].total) {
+      const hist = (await kvGet(env, "engage_review_hist")) || {};
+      const day = londonDay();
+      hist[day] = { ...(hist[day] || {}), [branch]: { total: summary[location].total, avg: summary[location].avg } };
+      for (const d of Object.keys(hist).sort().slice(0, -120)) delete hist[d];
+      await kvSet(env, "engage_review_hist", hist);
+    }
     let detail = {}; try { detail = JSON.parse(job.detail || "{}"); } catch (e) {}
     detail[branch] = reviews.length;
     await env.DB.prepare("UPDATE make_jobs SET status = 'done', detail = ?2, updated_at = ?3 WHERE id = ?1").bind(job.id, JSON.stringify(detail), now).run();
@@ -4655,7 +4688,7 @@ async function engageCallback(env, job, body) {
       await engAlert(env, {
         eventId: "eng_r_" + f.name.split("/").pop(), title: `⚠️ ${f.stars}★ Google review — ${where}`,
         text: `⚠️ New ${f.stars}★ Google review for ${where} from ${f.reviewer}${f.comment ? ": “" + f.comment.slice(0, 200) + "”" : "."} Reply in Engagement → Reviews.`,
-        body: f.reviewer + (f.comment ? ": " + f.comment.slice(0, 140) : ""), url: "/#/engagement?tab=reviews", tag: "eng-r-" + f.name.split("/").pop(),
+        body: f.reviewer + (f.comment ? ": " + f.comment.slice(0, 140) : ""), url: "/#/engagement?tab=reviews", tag: "eng-r-" + f.name.split("/").pop(), reviews: true,
       }).catch(() => {});
     }
     return json({ ok: true, saved: reviews.length });
@@ -4698,6 +4731,82 @@ function engParseDraft(raw) {
   return { pick: clean(s.replace(/^\{|\}$/g, "")), alts: [], check: "" };
 }
 
+// ---- Google reviews: growth, stats for Analytics, weekly AI summary, reply snippets ----
+const ENG_DEFAULT_SNIPPETS = [
+  { id: "s1", group: "Thank you", text: "Thank you so much for your kind words! We're so happy you enjoyed your visit and can't wait to welcome you back to SANJUGO soon." },
+  { id: "s2", group: "Thank you", text: "Thank you for taking the time to leave us a review — it really means a lot to the whole team." },
+  { id: "s3", group: "Sorry", text: "We're really sorry to hear this wasn't the experience you expected. We'd love to put it right — please email us so our manager can look into it personally." },
+  { id: "s4", group: "Sign-off", text: "Warm wishes,\nThe SANJUGO team" },
+];
+async function engReviewGrowth(env) {
+  const hist = (await kvGet(env, "engage_review_hist")) || {};
+  const days = Object.keys(hist).sort();
+  if (!days.length) return {};
+  const latest = hist[days[days.length - 1]];
+  const weekAgo = new Date(Date.now() - 7 * 86400e3).toISOString().slice(0, 10);
+  const base = days.filter((d) => d <= weekAgo).pop() || days[0];
+  const out = {};
+  for (const [b, v] of Object.entries(latest || {})) {
+    const then = (hist[base] || {})[b];
+    out[b] = { week: then && base !== days[days.length - 1] ? v.total - then.total : null, since: base, avgThen: then ? then.avg : null };
+  }
+  return out;
+}
+async function engReviewStats(env, days) {
+  await ensureEngTables(env);
+  const from = new Date(Date.now() - days * 86400e3).toISOString();
+  const prevFrom = new Date(Date.now() - 2 * days * 86400e3).toISOString();
+  const q = (a, b) => env.DB.prepare(`SELECT branch, COUNT(*) AS n, AVG(stars) AS avg, SUM(stars >= 4) AS good, SUM(stars <= 3) AS bad, SUM(reply IS NOT NULL) AS replied,
+      SUM(reply IS NULL AND done_at IS NULL) AS waiting, SUM(comment IS NOT NULL AND comment != '') AS withText FROM eng_reviews WHERE created_at >= ?1 AND created_at < ?2 GROUP BY branch`).bind(a, b).all();
+  const [cur, prev] = await Promise.all([q(from, "9999"), q(prevFrom, from)]);
+  const total = (rows) => rows.reduce((t, r) => { for (const k of ["n", "good", "bad", "replied", "waiting", "withText"]) t[k] = (t[k] || 0) + (r[k] || 0); t.sum = (t.sum || 0) + (r.avg || 0) * (r.n || 0); return t; }, {});
+  const tc = total(cur.results || []), tp = total(prev.results || []);
+  const { results: daily } = await env.DB.prepare("SELECT substr(created_at, 1, 10) AS day, COUNT(*) AS n, SUM(stars <= 3) AS bad FROM eng_reviews WHERE created_at >= ?1 GROUP BY day ORDER BY day").bind(from).all();
+  const summary = (await kvGet(env, "engage_review_summary")) || {};
+  const oldest = await env.DB.prepare("SELECT MIN(created_at) AS at FROM eng_reviews").first();
+  return {
+    days, since: (oldest && oldest.at) || null,
+    total: { ...tc, avg: tc.n ? tc.sum / tc.n : null }, prev: { ...tp, avg: tp.n ? tp.sum / tp.n : null },
+    branches: Object.fromEntries((cur.results || []).map((r) => [r.branch, r])), daily: daily || [],
+    rating: Object.fromEntries(Object.entries(summary).map(([loc, s]) => [ENG_BRANCH_BY_LOCATION[loc] || loc, s])), growth: await engReviewGrowth(env),
+  };
+}
+const ENG_DIGEST_SYSTEM = `You summarise a week of Google reviews for SANJUGO, a Japanese restaurant group in London (branches Shoreditch, Angel, Victoria).
+Be concrete and short: name dishes, staff behaviour, speed, price, atmosphere when guests mention them. Never invent things that aren't in the reviews.
+Answer with JSON only, no other text:
+{"headline":"one short sentence about the week","branches":{"shoreditch":{"mood":"great|good|mixed|poor","good":["up to 3 short points"],"bad":["up to 3 short points"]},"angel":{...},"victoria":{...}},"keywords":["up to 10 words or dishes guests mentioned most"],"tip":"one practical tip for replying this week"}
+Leave a branch's lists empty if it had no reviews with text.`;
+async function engReviewDigest(env) {
+  await ensureEngTables(env);
+  const from = new Date(Date.now() - 7 * 86400e3).toISOString();
+  const { results } = await env.DB.prepare("SELECT branch, stars, comment, created_at FROM eng_reviews WHERE created_at >= ?1 ORDER BY created_at DESC LIMIT 200").bind(from).all();
+  const rows = results || [];
+  const stats = {};
+  for (const r of rows) { const b = stats[r.branch] = stats[r.branch] || { n: 0, sum: 0, bad: 0 }; b.n++; b.sum += r.stars || 0; if ((r.stars || 0) <= 3) b.bad++; }
+  for (const b of Object.values(stats)) { b.avg = b.n ? Math.round((b.sum / b.n) * 10) / 10 : null; delete b.sum; }
+  const out = { at: new Date().toISOString(), from, count: rows.length, stats, headline: "", branches: {}, keywords: [], tip: "" };
+  const withText = rows.filter((r) => r.comment);
+  if (withText.length) {
+    let budget = 9000;
+    const lines = [];
+    for (const r of withText) { const l = `[${r.branch}] ${r.stars || "?"}★ ${String(r.comment).replace(/\s+/g, " ").slice(0, 280)}`; if ((budget -= l.length) < 0) break; lines.push(l); }
+    try {
+      const raw = await aiText(env, ENG_DIGEST_SYSTEM, `Reviews from the last 7 days (${rows.length} in total, ${withText.length} with text):\n` + lines.join("\n"), 900);
+      const m = String(raw || "").match(/\{[\s\S]*\}/);
+      const d = m ? JSON.parse(m[0]) : null;
+      if (d) {
+        const list = (a) => (Array.isArray(a) ? a : []).map((x) => String(x || "").trim().slice(0, 160)).filter(Boolean).slice(0, 4);
+        out.headline = String(d.headline || "").slice(0, 240);
+        out.tip = String(d.tip || "").slice(0, 300);
+        out.keywords = (Array.isArray(d.keywords) ? d.keywords : []).map((x) => String(x || "").trim().slice(0, 40)).filter(Boolean).slice(0, 12);
+        for (const b of ["shoreditch", "angel", "victoria"]) { const x = (d.branches || {})[b] || {}; out.branches[b] = { mood: ["great", "good", "mixed", "poor"].includes(x.mood) ? x.mood : null, good: list(x.good), bad: list(x.bad) }; }
+      }
+    } catch (e) { out.error = "The AI summary didn't work this time — try again."; }
+  }
+  await kvSet(env, "engage_review_digest", out);
+  return out;
+}
+
 function engCommentOut(r) {
   return { id: r.id, mediaId: r.media_id, parentId: r.parent_id, username: r.username || "", text: r.text || "", mine: !!r.mine, urgent: !!r.urgent,
     status: r.status, receivedAt: r.received_at, replyText: r.reply_text || "", replyState: r.reply_state || null, replyError: r.reply_error || null,
@@ -4716,11 +4825,14 @@ async function engageRoute(request, env, url, viewer, ctx) {
   const role = viewer.member ? viewer.member.role : "admin";
   if (role === "video") throw new HttpError(403, "Engagement isn't part of your role.");
   const isAdmin = !viewer.accessEnabled || role === "admin";
-  const isReviewer = !viewer.accessEnabled || role === "admin" || role === "approver";
+  const isReviewer = !viewer.accessEnabled || role === "admin" || role === "approver" || role === "reviews";
   const path = url.pathname.replace(/^\/api\/engage\/?/, "");
   const GET = request.method === "GET", POST = request.method === "POST";
   const body = POST ? await request.json().catch(() => ({})) : {};
-  const by = viewer.member ? viewer.member.id : String(body.userId || "").slice(0, 64) || null;
+  // The Google Reviews role only gets the review parts (plus her own notes and tasks).
+  if (role === "reviews" && !(path === "count" || path === "me" || path === "reviews" || path.startsWith("reviews/") || ((path === "draft" || path === "reply") && body.kind === "review")))
+    throw new HttpError(403, "Only Google reviews are part of your role.");
+  const by = viewer.member ? viewer.member.id : String(body.userId || url.searchParams.get("userId") || "").slice(0, 64) || null;
   const now = new Date().toISOString();
   const recent = new Date(Date.now() - 30 * 86400e3).toISOString();
 
@@ -4809,10 +4921,43 @@ async function engageRoute(request, env, url, viewer, ctx) {
     const filter = url.searchParams.get("filter") || "todo";
     const branch = url.searchParams.get("branch") || "";
     const where = { todo: "reply IS NULL AND done_at IS NULL", low: "stars <= 3", replied: "reply IS NOT NULL", all: "1 = 1" }[filter] || "reply IS NULL AND done_at IS NULL";
-    const { results } = await env.DB.prepare(`SELECT * FROM eng_reviews WHERE ${where} AND (?1 = '' OR branch = ?1) ORDER BY created_at DESC LIMIT 150`).bind(branch).all();
+    const limit = Math.max(20, Math.min(800, Number(url.searchParams.get("limit")) || 150));
+    const { results } = await env.DB.prepare(`SELECT * FROM eng_reviews WHERE ${where} AND (?1 = '' OR branch = ?1) ORDER BY created_at DESC LIMIT ${limit}`).bind(branch).all();
     const summary = (await kvGet(env, "engage_review_summary")) || {};
-    return json({ items: (results || []).map(engReviewOut), lastPull: await kvGet(env, "engage_reviews_pull"),
+    const { members } = await listTeam(env);
+    const names = Object.fromEntries(members.map((m) => [m.id, m.name]));
+    return json({ items: (results || []).map((r) => ({ ...engReviewOut(r), repliedByName: names[r.replied_by] || null, doneByName: names[r.done_by] || null })),
+      lastPull: await kvGet(env, "engage_reviews_pull"), growth: await engReviewGrowth(env),
       summary: Object.fromEntries(Object.entries(summary).map(([loc, s]) => [ENG_BRANCH_BY_LOCATION[loc] || loc, s])) });
+  }
+  if (GET && path === "reviews/stats") return json(await engReviewStats(env, Math.max(1, Math.min(400, Number(url.searchParams.get("days")) || 30))));
+  if (path === "reviews/digest") {
+    if (GET) { const d = await kvGet(env, "engage_review_digest"); return json(d || { empty: true }); }
+    if (POST) return json(await engReviewDigest(env));
+  }
+  if (path === "reviews/snippets") {
+    if (POST) {
+      const list = (Array.isArray(body.snippets) ? body.snippets : []).slice(0, 60).map((x) => ({
+        id: String((x && x.id) || crypto.randomUUID().slice(0, 8)).slice(0, 20), group: String((x && x.group) || "").trim().slice(0, 40),
+        text: String((x && x.text) || "").trim().slice(0, 1200) })).filter((x) => x.text);
+      await kvSet(env, "engage_review_snippets", { list, by, at: now });
+    }
+    return json((await kvGet(env, "engage_review_snippets")) || { list: ENG_DEFAULT_SNIPPETS });
+  }
+  if (path === "me") {
+    // Your own notes and to-do list (shown on the Google Reviews dashboard).
+    if (!by) throw new HttpError(401, "Sign in first.");
+    const key = "notes_" + by;
+    if (POST) {
+      const cur = (await kvGet(env, key)) || {};
+      if (body.notes !== undefined) cur.notes = String(body.notes || "").slice(0, 8000);
+      if (body.tasks !== undefined) cur.tasks = (Array.isArray(body.tasks) ? body.tasks : []).slice(0, 80).map((x) => ({
+        id: String((x && x.id) || crypto.randomUUID().slice(0, 8)).slice(0, 20), text: String((x && x.text) || "").trim().slice(0, 300), done: !!(x && x.done), at: String((x && x.at) || now).slice(0, 30) })).filter((x) => x.text);
+      cur.at = now;
+      await kvSet(env, key, cur);
+      return json(cur);
+    }
+    return json((await kvGet(env, key)) || { notes: "", tasks: [] });
   }
   if (POST && path === "reviews/pull") return json(await engPullReviews(env, "manual"));
   if (POST && (path === "reviews/done" || path === "reviews/reopen")) {

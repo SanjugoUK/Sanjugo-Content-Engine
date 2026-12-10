@@ -14,6 +14,7 @@ export default {
       ctx.waitUntil(refreshCollabs(env).catch((e) => console.error("collab refresh failed", e)));
       ctx.waitUntil(mcPrune(env).catch((e) => console.error("manychat prune failed", e)));
       ctx.waitUntil(engPrune(env).catch((e) => console.error("engage prune failed", e)));
+      ctx.waitUntil(loyNightly(env).catch((e) => console.error("loyalty nightly failed", e)));
     } else {
       ctx.waitUntil(autoPublishDue(env).catch((e) => console.error("auto-publish failed", e)));
       ctx.waitUntil(expireStuckJobs(env).catch((e) => console.error("expire jobs failed", e)));
@@ -64,6 +65,10 @@ export default {
     }
     if (url.pathname === "/api/auth/logout" && request.method === "POST") {
       try { return await signOut(request, env); } catch (e) { return json({ error: e.message || "Sign-out failed" }, e.status || 500); }
+    }
+    // Loyalty card (Club 35): guests' cards (/club) and branch devices (/staff) — no Creator Studio sign-in; the card or device key proves who's asking.
+    if (url.pathname.startsWith("/api/club/")) {
+      try { return await loyPublicRoute(request, env, url); } catch (e) { return json({ error: e.message || "Loyalty error", code: e.code || null }, e.status || 500); }
     }
     if (url.pathname.startsWith("/api/")) {
       try {
@@ -150,6 +155,10 @@ export default {
 
     if (url.pathname === "/api/camp" || url.pathname.startsWith("/api/camp/")) {
       try { return await campRoute(request, env, url, viewer); } catch (e) { return json({ error: e.message || "Campaigns error" }, e.status || 500); }
+    }
+
+    if (url.pathname === "/api/loyalty" || url.pathname.startsWith("/api/loyalty/")) {
+      try { return await loyAdminRoute(request, env, url, viewer); } catch (e) { return json({ error: e.message || "Loyalty error" }, e.status || 500); }
     }
 
     if (url.pathname === "/api/occasions" || url.pathname === "/api/occasions/status") {
@@ -3609,13 +3618,16 @@ async function studyRoute(request, env, url, viewer) {
 
 // ---- Campaigns: plans, budget, costs, influencers and monthly sales / email reports ----
 // One small table of JSON documents. Everyone signed in can read; only admins can change anything.
-const CAMP_KINDS = ["campaign", "budget", "cost", "influencer", "report", "menu"];
+const CAMP_KINDS = ["campaign", "budget", "cost", "influencer", "report", "menu", "loyalty", "loyalty_task", "loyalty_month"];
 async function ensureCampTable(env) {
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS camp_docs (id TEXT PRIMARY KEY, kind TEXT NOT NULL, data TEXT NOT NULL, updated_at TEXT NOT NULL)").run();
 }
 const CAMP_REPORT_SYSTEM = `You read monthly reports for SANJUGO, a Japanese restaurant group in London (branches: Shoreditch, Angel, Victoria). The text comes from a file exported from a POS system, Deliveroo, Uber Eats or SevenRooms (email marketing). Reply with ONLY one JSON object, no other text, in this shape (leave out anything the report doesn't contain; numbers as plain numbers, money in pounds):
 {"month":"YYYY-MM","totalSales":0,"orders":0,"items":[{"name":"","qty":0,"sales":0}],"codes":[{"code":"","count":0,"discount":0}],"branches":[{"name":"","sales":0,"orders":0}],"emails":[{"name":"","subject":"","branch":"","date":"YYYY-MM-DD","sent":0,"opens":0,"openRate":0,"clicks":0,"clickRate":0,"bookings":0,"covers":0,"revenue":0,"unsubscribed":0,"bounced":0,"complaints":0}],"notes":""}
 Rates are percentages (41.2 means 41.2%). For SevenRooms, "bookings" is the Reservations column and "sent" is Recipients; use the date the email was sent. List at most 40 items (best sellers first) and every promo code and email you can find. Never invent numbers that aren't in the text.`;
+const LOYALTY_REPORT_SYSTEM = `You read a monthly loyalty-scheme report for SANJUGO, a Japanese restaurant group in London (branches: Shoreditch, Angel, Victoria). It was exported from SevenRooms or a digital stamp-card app. Reply with ONLY one JSON object, no other text, in this shape (leave out anything the report doesn't contain; numbers as plain numbers, money in pounds):
+{"month":"YYYY-MM","branches":[{"name":"Shoreditch","newMembers":0,"members":0,"visits":0,"rewards":0,"cost":0}],"notes":""}
+newMembers = people who joined that month; members = total members at the end of the month; visits = visits or stamps recorded; rewards = rewards or perks given out; cost = what those rewards cost us, if the report says. Use the branch names above. If the report has no branch split, use one entry named "All". Never invent numbers that aren't in the text.`;
 const CAMP_REVIEW_SYSTEM = `You are the marketing analyst for SANJUGO, a modern Japanese restaurant group in London (Shoreditch, Angel, Victoria). You get one campaign's facts: dates, budget and spend, what it sold (from monthly POS / delivery reports, before vs during vs after), influencer views and costs, email results, social post numbers and the team's own notes. Write a short review in plain words for the team. Use exactly these three headings, each followed by 2-4 bullet points starting with "- ":
 What worked
 What didn't
@@ -3636,10 +3648,27 @@ async function campRoute(request, env, url, viewer) {
   const path = url.pathname.replace(/^\/api\/camp\/?/, "");
   if (viewer.accessEnabled && !viewer.member) throw new HttpError(401, "Sign in first.");
   if (request.method === "GET" && path === "") {
-    const { results } = await env.DB.prepare("SELECT data FROM camp_docs").all();
+    // ?kinds=loyalty_task,loyalty — just those (the Dashboard only needs the loyalty checklist)
+    const kinds = String(url.searchParams.get("kinds") || "").split(",").filter((k) => CAMP_KINDS.includes(k)).slice(0, 5);
+    const { results } = kinds.length
+      ? await env.DB.prepare(`SELECT data FROM camp_docs WHERE kind IN (${kinds.map((_, i) => "?" + (i + 1)).join(",")})`).bind(...kinds).all()
+      : await env.DB.prepare("SELECT data FROM camp_docs").all();
     return json({ docs: (results || []).map((r) => JSON.parse(r.data)) });
   }
   if (request.method !== "POST") throw new HttpError(405, "Method not allowed");
+  if (path === "loyalty-tick") { // anyone on the team (not the video / reviews roles) can tick the loyalty launch checklist
+    const body = await request.json().catch(() => ({}));
+    const role = viewer.member ? viewer.member.role : "";
+    if (viewer.accessEnabled && (role === "video" || role === "reviews")) throw new HttpError(403, "The loyalty checklist isn't part of your role.");
+    const who = viewer.member ? viewer.member.id : String(body.userId || "").slice(0, 64) || null;
+    const row = await env.DB.prepare("SELECT data FROM camp_docs WHERE id = ?1 AND kind = 'loyalty_task'").bind(String(body.id || "")).first();
+    if (!row) throw new HttpError(404, "That task is gone — reload the page.");
+    const t = JSON.parse(row.data);
+    const on = !!body.done;
+    const out = { ...t, done: on, doneBy: on ? who : null, doneAt: on ? new Date().toISOString() : null, updatedAt: new Date().toISOString(), updatedBy: who };
+    await env.DB.prepare("UPDATE camp_docs SET data = ?2, updated_at = ?3 WHERE id = ?1").bind(t.id, JSON.stringify(out), out.updatedAt).run();
+    return json({ doc: out });
+  }
   if (viewer.accessEnabled && viewer.member.role !== "admin") throw new HttpError(403, "Only admins can change campaigns.");
   const body = await request.json().catch(() => ({}));
   const by = viewer.member ? viewer.member.id : String(body.userId || "").slice(0, 64) || null;
@@ -3666,10 +3695,10 @@ async function campRoute(request, env, url, viewer) {
     return json({ text });
   }
   if (path === "read-report") { // AI turns the report's text into numbers; the admin checks them before saving
-    const source = ["pos", "deliveroo", "ubereats", "sevenrooms"].includes(body.source) ? body.source : "pos";
+    const source = ["pos", "deliveroo", "ubereats", "sevenrooms", "loyalty"].includes(body.source) ? body.source : "pos";
     const text = String(body.text || "").slice(0, 24000);
     if (text.trim().length < 20) throw new HttpError(400, "Couldn't find any text in that file.");
-    const raw = await aiText(env, CAMP_REPORT_SYSTEM, `Source: ${source}\nFile: ${String(body.fileName || "").slice(0, 120)}\nMonth picked by the user: ${String(body.month || "").slice(0, 7)}\n\n${text}`, 3000);
+    const raw = await aiText(env, source === "loyalty" ? LOYALTY_REPORT_SYSTEM : CAMP_REPORT_SYSTEM, `Source: ${source}\nFile: ${String(body.fileName || "").slice(0, 120)}\nMonth picked by the user: ${String(body.month || "").slice(0, 7)}\n\n${text}`, 3000);
     const m = String(raw).match(/\{[\s\S]*\}/);
     let summary = null;
     try { summary = m ? JSON.parse(m[0]) : null; } catch (e) {}
@@ -3677,6 +3706,564 @@ async function campRoute(request, env, url, viewer) {
     return json({ summary });
   }
   throw new HttpError(404, "Unknown request");
+}
+
+// ─────────────── Loyalty points card (Creator Studio → Loyalty) ───────────────
+// Sanjugo · Club 35 — the loyalty card. Guests join on /club (one QR on every table, or the Instagram link), say which
+// Sanjugo they're joining at, and get a member code: that branch's letter + 4 digits (A4821 = joined at Angel). The card
+// lives on their phone (an HttpOnly cookie, plus a copy the page keeps) and as a QR they can add to Apple Wallet themselves.
+// Staff scan the QR — or type the code or the last 4 digits of the mobile — on /staff (a branch phone or iPad an admin set up
+// in Creator Studio → Loyalty → Staff devices) and add today's bill as points. When a guest spends points, the staff page
+// makes a discount code (KA-7Q4M) to type into the till, so every discount traces back to who, where and when.
+// Guests' details live only in loy_members and only admins see them; the points history (loy_ledger) counts by member id.
+const LOY_CODE_CHARS = "ACDEFHJKMNPRTUVWXY3479"; // no 0/O, 1/I/L, 2/Z, 5/S, 6/G, 8/B — easy to read out
+const LOY_TYPES = ["points", "welcome", "birthday", "perk"];
+const LOY_BRANCHES = ["Shoreditch", "Angel", "Victoria"];
+const LOY_LETTER = { Shoreditch: "S", Angel: "A", Victoria: "V" };
+let loyTablesReady = false;
+async function ensureLoyTables(env) {
+  if (loyTablesReady) return;
+  await env.DB.batch([
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS loy_members (id TEXT PRIMARY KEY, code TEXT UNIQUE, token_hash TEXT, first_name TEXT, last_name TEXT, phone TEXT, email TEXT,
+      birth_day INTEGER, birth_month INTEGER, marketing INTEGER NOT NULL DEFAULT 0, marketing_at TEXT, branch TEXT, source TEXT, points INTEGER NOT NULL DEFAULT 0,
+      earned INTEGER NOT NULL DEFAULT 0, visits INTEGER NOT NULL DEFAULT 0, last_visit TEXT, joined_at TEXT NOT NULL, adult_at TEXT, terms_at TEXT, left_at TEXT,
+      status TEXT NOT NULL DEFAULT 'active')`),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS loy_members_phone ON loy_members (phone)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS loy_members_token ON loy_members (token_hash)"),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS loy_ledger (id TEXT PRIMARY KEY, member_id TEXT NOT NULL, kind TEXT NOT NULL, points INTEGER NOT NULL DEFAULT 0,
+      bill INTEGER, reward TEXT, cost INTEGER, code TEXT, branch TEXT, device TEXT, by_name TEXT, note TEXT, day TEXT NOT NULL, created_at TEXT NOT NULL, void INTEGER NOT NULL DEFAULT 0)`),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS loy_ledger_member ON loy_ledger (member_id, created_at)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS loy_ledger_day ON loy_ledger (day)"),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS loy_devices (id TEXT PRIMARY KEY, name TEXT NOT NULL, branch TEXT NOT NULL, token_hash TEXT, setup_hash TEXT, setup_expires TEXT,
+      created_at TEXT NOT NULL, created_by TEXT, last_used TEXT, revoked INTEGER NOT NULL DEFAULT 0)`),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS loy_hits (k TEXT PRIMARY KEY, n INTEGER NOT NULL, until TEXT NOT NULL)"),
+  ]);
+  // Columns added after the first version: tables made before then get them here (an error just means it's already there).
+  for (const [t, c] of [["loy_members", "last_name TEXT"], ["loy_members", "birth_day INTEGER"], ["loy_members", "adult_at TEXT"], ["loy_members", "terms_at TEXT"], ["loy_ledger", "code TEXT"]]) {
+    try { await env.DB.prepare(`ALTER TABLE ${t} ADD COLUMN ${c}`).run(); } catch (e) { /* already there */ }
+  }
+  await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS loy_ledger_code ON loy_ledger (code) WHERE code IS NOT NULL").run();
+  loyTablesReady = true;
+}
+const loyId = (p) => p + "_" + crypto.randomUUID().replace(/-/g, "").slice(0, 14);
+const loyKey = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+// Member code: the joining branch's letter + 4 random digits (5 once a branch gets crowded). Random, so codes don't give away member counts.
+function loyMemberCode(branch, long) {
+  const n = crypto.getRandomValues(new Uint32Array(1))[0];
+  return (LOY_LETTER[branch] || "S") + String(long ? 10000 + (n % 90000) : 1000 + (n % 9000));
+}
+// Finds a member code in whatever staff typed or scanned: "a1234", "A 1234", "A-1234".
+const loyFindCode = (q) => { const m = String(q || "").toUpperCase().match(/(?:^|[^A-Z0-9])([SAV])[\s-]?(\d{4,5})(?![0-9])/); return m ? m[1] + m[2] : ""; };
+const loyShowCode = (c) => (c && /^[A-Z]\d{4,5}$/.test(c) ? c[0] + " " + c.slice(1) : c || "");
+// Discount code for the till: K + the branch letter + 4 characters, e.g. KA-7Q4M.
+function loyDiscountCode(branch) {
+  let s = "";
+  for (const b of crypto.getRandomValues(new Uint8Array(4))) s += LOY_CODE_CHARS[b % LOY_CODE_CHARS.length];
+  return "K" + (LOY_LETTER[branch] || "X") + "-" + s;
+}
+// UK numbers become 44…; numbers typed with + or 00 keep their country code.
+function loyPhone(s) {
+  const raw = String(s || "").trim();
+  const intl = raw.startsWith("+") || raw.startsWith("00");
+  let d = raw.replace(/\D/g, "");
+  if (d.startsWith("00")) d = d.slice(2);
+  else if (!intl && d.startsWith("0")) d = "44" + d.slice(1);
+  else if (!intl && d.length === 10 && d.startsWith("7")) d = "44" + d;
+  return /^\d{10,15}$/.test(d) ? d : "";
+}
+const loyPhoneShow = (p) => (!p ? "" : p.startsWith("44") && p.length === 12 ? "0" + p.slice(2, 6) + " " + p.slice(6) : p.startsWith("44") ? "0" + p.slice(2) : "+" + p);
+const loyPhoneEnd = (p) => (p ? "•••• " + p.slice(-3) : "");
+const loyTime = (iso) => new Date(iso).toLocaleTimeString("en-GB", { hour: "numeric", minute: "2-digit", timeZone: "Europe/London" }).replace(" ", "");
+const loyMonthName = (m) => new Date(m + "-15T12:00:00Z").toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+const loyPounds = (p) => "£" + (p % 100 ? (p / 100).toFixed(2) : String(p / 100));
+
+// Same rules as loyRewards() in Creator Studio: older plans had "when" text instead of a type.
+function loyRewardsOf(p) {
+  return (p.rewards || []).filter((r) => r && String(r.name || "").trim()).map((r) => {
+    const at = String(r.at || "").toLowerCase();
+    const type = LOY_TYPES.includes(r.type) ? r.type : /join/.test(at) ? "welcome" : /birthday/.test(at) ? "birthday" : /always/.test(at) ? "perk" : "points";
+    const name = String(r.name).trim().slice(0, 120);
+    return { id: String(r.id || "rw_" + name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 30)), type, name,
+      points: type === "points" ? Math.max(1, Math.round(+r.points || 100)) : 0, cost: Math.max(0, +r.cost || 0) };
+  });
+}
+async function loyPlan(env) {
+  await ensureCampTable(env);
+  const row = await env.DB.prepare("SELECT data FROM camp_docs WHERE id = 'loyalty_plan'").first();
+  if (!row) return null;
+  const p = JSON.parse(row.data), e = p.earn || {}, k = p.koban || {};
+  const num = (v, d) => (v === "" || v == null || isNaN(+v) ? d : +v);
+  const branches = (p.branches || []).filter((b) => LOY_BRANCHES.includes(b));
+  return {
+    name: p.name || "Sanjugo · Club 35", status: p.status || "planning", open: p.status === "live" || p.status === "testing",
+    mode: e.mode === "visit" ? "visit" : "bill", rate: Math.min(100, Math.max(0.1, +e.rate || 1)), visitPoints: Math.max(1, Math.round(+e.visitPoints || 10)),
+    minSpend: Math.max(0, +e.minSpend || 0), expiry: e.expiry === "" || e.expiry == null ? 12 : Math.max(0, Math.round(+e.expiry || 0)),
+    unit: String(k.unit || "").trim().slice(0, 20) || "Koban", // what the points are called
+    value: Math.min(100, Math.max(0.01, num(k.value, 1))), // pence each point is worth when spent
+    welcome: Math.min(5000, Math.max(0, Math.round(num(k.welcome, 500)))), // points on the card the moment they join
+    useMin: Math.max(0, num(k.minBill, 35)), useStep: Math.max(0.01, num(k.step, 1)), useMax: Math.max(0, num(k.maxVisit, 10)), // £: smallest bill, steps, most per visit
+    rewards: loyRewardsOf(p), finePrint: String(p.finePrint || ""), marketing: String(p.marketing || "Optional: email me Club 35 offers and news. I can switch these off any time."),
+    intro: String(p.intro || ""), terms: String(p.terms || ""), privacy: String(p.privacy || ""), branches: branches.length ? branches : LOY_BRANCHES,
+  };
+}
+const loyPlanPublic = (p) => ({ name: p.name, open: p.open, status: p.status, mode: p.mode, rate: p.rate, visitPoints: p.visitPoints, minSpend: p.minSpend, expiry: p.expiry,
+  unit: p.unit, value: p.value, welcome: p.welcome, useMin: p.useMin, useStep: p.useStep, useMax: p.useMax,
+  rewards: p.rewards.map(({ id, type, name, points }) => ({ id, type, name, points })), finePrint: p.finePrint, marketing: p.marketing, intro: p.intro,
+  terms: p.terms, privacy: p.privacy, branches: p.branches, letters: Object.fromEntries(p.branches.map((b) => [b, LOY_LETTER[b]])) });
+
+async function loyLimit(env, key, max, windowSec) {
+  const slot = Math.floor(Date.now() / 1000 / windowSec);
+  const r = await env.DB.prepare("INSERT INTO loy_hits (k, n, until) VALUES (?1, 1, ?2) ON CONFLICT(k) DO UPDATE SET n = n + 1 RETURNING n")
+    .bind(key + ":" + slot, new Date((slot + 1) * windowSec * 1000).toISOString()).first();
+  if (r && r.n > max) throw new HttpError(429, "Too many tries — wait a few minutes and try again.");
+}
+const loyIp = (request) => request.headers.get("CF-Connecting-IP") || "local";
+
+// What a guest or staff member sees about one member: points and their value, what they can spend today, rewards and history.
+async function loyView(env, m, plan) {
+  const { results } = await env.DB.prepare("SELECT id, kind, points, bill, reward, cost, code, note, branch, device, day, created_at FROM loy_ledger WHERE member_id = ?1 AND void = 0 ORDER BY created_at DESC LIMIT 20").bind(m.id).all();
+  const { results: uses } = await env.DB.prepare("SELECT reward, MAX(created_at) AS at FROM loy_ledger WHERE member_id = ?1 AND kind = 'redeem' AND void = 0 GROUP BY reward").bind(m.id).all();
+  const spend = await env.DB.prepare("SELECT SUM(bill) AS s FROM loy_ledger WHERE member_id = ?1 AND kind = 'earn' AND void = 0 AND created_at >= ?2")
+    .bind(m.id, new Date(Date.now() - 365 * 864e5).toISOString()).first();
+  const lastUse = Object.fromEntries((uses || []).map((u) => [u.reward, u.at]));
+  const today = londonDay(), month = +today.slice(5, 7);
+  const todayEarn = (results || []).find((r) => r.kind === "earn" && r.day === today);
+  const todayUse = (results || []).find((r) => r.kind === "redeem" && r.day === today);
+  const rewards = (plan ? plan.rewards : []).map((rw) => {
+    let ready = false, note = "";
+    if (rw.type === "points") { ready = m.points >= rw.points; note = ready ? "Ready" : (rw.points - m.points) + " more"; }
+    else if (rw.type === "welcome") { ready = !lastUse[rw.id]; note = ready ? "Ready" : "Used"; }
+    else if (rw.type === "birthday") {
+      const used = lastUse[rw.id] && Date.now() - Date.parse(lastUse[rw.id]) < 300 * 864e5;
+      ready = m.birth_month === month && !used;
+      note = ready ? "Ready this month" : used ? "Used this year" : m.birth_month ? "In your birthday month" : "Add your birthday";
+    } else note = "Always on";
+    return { id: rw.id, type: rw.type, name: rw.name, points: rw.points, ready, note };
+  });
+  const next = rewards.filter((r) => r.type === "points" && !r.ready).sort((a, b) => a.points - b.points)[0] || null;
+  const value = plan ? plan.value : 1, step = plan ? plan.useStep : 1;
+  const canUse = plan && plan.useMax > 0 ? Math.min(plan.useMax, Math.floor((m.points * value) / 100 / step + 1e-9) * step) : 0;
+  const expires = plan && plan.expiry > 0 && m.points > 0 ? new Date(Date.parse(m.last_visit || m.joined_at) + plan.expiry * 30.44 * 864e5).toISOString() : null;
+  return {
+    id: m.id, firstName: m.first_name || "", lastName: m.last_name || "", code: m.code, codeShow: loyShowCode(m.code), points: m.points, worth: Math.floor(m.points * value),
+    visits: m.visits, lastVisit: m.last_visit, joined: m.joined_at, branch: m.branch || "", birthDay: m.birth_day || null, birthMonth: m.birth_month || null,
+    hasEmail: !!m.email, marketing: !!m.marketing, phoneEnd: loyPhoneEnd(m.phone), spend12: (spend && spend.s) || 0, expires, canUse,
+    usedToday: todayUse ? { time: loyTime(todayUse.created_at), branch: todayUse.branch || "", code: todayUse.code || "", what: todayUse.note || "" } : null,
+    rewards, next: next ? { name: next.name, points: next.points, need: next.points - m.points } : null,
+    earnedToday: todayEarn ? { at: todayEarn.created_at, time: loyTime(todayEarn.created_at), branch: todayEarn.branch || "" } : null,
+    history: (results || []).filter((r) => r.kind !== "leave").map((r) => ({ id: r.id, kind: r.kind, points: r.points, bill: r.bill, reward: r.kind === "redeem" ? r.note || "" : "", // admins' reasons stay internal
+      code: r.code || "", branch: r.branch || "", at: r.created_at, device: r.device })),
+  };
+}
+// One points-history row as a statement, so it can go in a batch with the balance change (D1 runs a batch all-or-nothing).
+function loyEntry(env, e) {
+  const now = new Date().toISOString();
+  const row = { id: loyId("le"), member_id: e.member, kind: e.kind, points: Math.round(e.points || 0), bill: e.bill == null ? null : Math.round(e.bill), reward: e.reward || null,
+    cost: e.cost == null ? null : Math.round(e.cost), code: e.code || null, branch: e.branch || null, device: e.device || null, by_name: e.by || null,
+    note: e.note ? String(e.note).slice(0, 200) : null, day: londonDay(), created_at: now };
+  const stmt = env.DB.prepare(`INSERT INTO loy_ledger (id, member_id, kind, points, bill, reward, cost, branch, device, by_name, note, day, created_at, void, code)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 0, ?14)`).bind(row.id, row.member_id, row.kind, row.points, row.bill, row.reward, row.cost, row.branch,
+    row.device, row.by_name, row.note, row.day, row.created_at, row.code);
+  return { row, stmt };
+}
+// Returns the new row; row.changed = rows the first extra statement changed (0 when a "WHERE points >= …" guard stopped it).
+async function loyAddEntry(env, e, ...alsoRun) {
+  const { row, stmt } = loyEntry(env, e);
+  const res = await env.DB.batch([stmt, ...alsoRun]);
+  row.changed = res[1] && res[1].meta ? res[1].meta.changes : null;
+  return row;
+}
+// Spending that needs enough points: if the balance moved underneath us, the history row comes out again.
+async function loySpend(env, e, pts) {
+  const row = await loyAddEntry(env, e, env.DB.prepare("UPDATE loy_members SET points = points - ?2 WHERE id = ?1 AND points >= ?2").bind(e.member, pts));
+  if (row.changed === 0) {
+    await env.DB.prepare("DELETE FROM loy_ledger WHERE id = ?1").bind(row.id).run();
+    throw new HttpError(409, "Their balance just changed — reload and try again.");
+  }
+  return row;
+}
+// Discounts and rewards used this month → the Campaigns budget (one cost line per month on the loyalty campaign).
+async function loySyncCost(env, month) {
+  await ensureCampTable(env);
+  const r = await env.DB.prepare("SELECT SUM(cost) AS c, COUNT(*) AS n FROM loy_ledger WHERE kind = 'redeem' AND void = 0 AND substr(day, 1, 7) = ?1").bind(month).first();
+  const amount = Math.round((r && r.c) || 0) / 100, id = "cost_loyalty_" + month, now = new Date().toISOString();
+  if (amount > 0) {
+    const doc = { kind: "cost", id, date: month + "-28", campaignId: "c_loyalty", category: "Food", supplier: "Loyalty rewards", seasonId: "", auto: "loyalty",
+      note: `Loyalty discounts and rewards used in ${loyMonthName(month)} — ${r.n} from the card`, amount, updatedAt: now, updatedBy: "loyalty-card" };
+    await env.DB.prepare("INSERT INTO camp_docs (id, kind, data, updated_at) VALUES (?1, 'cost', ?2, ?3) ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at")
+      .bind(id, JSON.stringify(doc), now).run();
+  } else {
+    await env.DB.prepare("DELETE FROM camp_docs WHERE id = ?1 AND json_extract(data, '$.updatedBy') = 'loyalty-card'").bind(id).run();
+  }
+}
+// Leaving (or 2 years without a visit): personal details are wiped; the anonymous history stays for the monthly numbers.
+async function loyForget(env, m, why) {
+  await loyAddEntry(env, { member: m.id, kind: "leave", points: -m.points, branch: m.branch, note: why },
+    env.DB.prepare(`UPDATE loy_members SET first_name = NULL, last_name = NULL, phone = NULL, email = NULL, birth_day = NULL, birth_month = NULL, token_hash = NULL, code = NULL,
+      marketing = 0, points = 0, status = 'left', left_at = ?2 WHERE id = ?1`).bind(m.id, new Date().toISOString()));
+}
+// The guest's card key: the X-Card header (the page's own copy) or the sj_card cookie, which Safari keeps longer than page storage.
+function loyCardToken(request) {
+  const h = request.headers.get("X-Card") || "";
+  if (h.length >= 30) return h;
+  const c = (request.headers.get("Cookie") || "").match(/(?:^|;\s*)sj_card=([A-Za-z0-9_-]{30,})/);
+  return c ? c[1] : "";
+}
+function loyWithCookie(res, url, token) {
+  res.headers.append("Set-Cookie", `sj_card=${token || ""}; Path=/api/club; Max-Age=${token ? 34560000 : 0}; HttpOnly; SameSite=Lax${url.protocol === "https:" ? "; Secure" : ""}`);
+  return res;
+}
+async function loyMemberByCard(request, env) {
+  const t = loyCardToken(request);
+  if (t.length < 30) return null;
+  const m = await env.DB.prepare("SELECT * FROM loy_members WHERE token_hash = ?1 AND status = 'active'").bind(await sha256hex(t)).first();
+  return m ? Object.assign(m, { _token: t }) : null;
+}
+async function loyDevice(request, env) {
+  const t = request.headers.get("X-Device") || "";
+  const d = t.length >= 30 ? await env.DB.prepare("SELECT * FROM loy_devices WHERE token_hash = ?1").bind(await sha256hex(t)).first() : null;
+  if (!d || d.revoked) { const e = new HttpError(401, "This device isn't set up for the loyalty card (or was switched off). Ask an admin for a new set-up link."); e.code = "device_off"; throw e; }
+  if (!d.last_used || Date.now() - Date.parse(d.last_used) > 5 * 60e3) await env.DB.prepare("UPDATE loy_devices SET last_used = ?2 WHERE id = ?1").bind(d.id, new Date().toISOString()).run();
+  return d;
+}
+
+// /api/club/… — guests' cards and branch devices. No Creator Studio sign-in: the card key or device key proves who's asking.
+async function loyPublicRoute(request, env, url) {
+  await ensureLoyTables(env);
+  const path = url.pathname.replace(/^\/api\/club\/?/, "");
+  const POST = request.method === "POST";
+  const body = POST ? await request.json().catch(() => ({})) : {};
+  const plan = await loyPlan(env);
+
+  if (path === "info" && !POST) return json({ plan: plan ? loyPlanPublic(plan) : null });
+
+  if (path === "join" && POST) {
+    await loyLimit(env, "join:" + loyIp(request), 20, 3600);
+    if (!plan || !plan.open) throw new HttpError(400, "Sign-ups aren't open yet — ask the team when we launch.");
+    const clean = (v, n) => String(v || "").trim().replace(/\s+/g, " ").slice(0, n);
+    const firstName = clean(body.firstName, 40), lastName = clean(body.lastName, 40);
+    const phone = loyPhone(body.phone);
+    const email = String(body.email || "").trim().toLowerCase().slice(0, 120);
+    const branch = plan.branches.includes(body.branch) ? body.branch : "";
+    let bDay = null, bMonth = null;
+    if (String(body.birthday || "").trim()) {
+      const b = String(body.birthday).match(/^\s*(\d{1,2})\s*[\/.\- ]\s*(\d{1,2})\s*$/);
+      if (!b || +b[1] < 1 || +b[1] > 31 || +b[2] < 1 || +b[2] > 12) throw new HttpError(400, "Type your birthday as day / month, like 14 / 03 — or leave it empty.");
+      bDay = +b[1]; bMonth = +b[2];
+    }
+    if (!firstName) throw new HttpError(400, "Add your first name.");
+    if (!lastName) throw new HttpError(400, "Add your last name — the team checks it when you use your " + plan.unit + ".");
+    if (!phone) throw new HttpError(400, "That mobile number doesn't look right — check it and try again.");
+    if (!branch) throw new HttpError(400, "Pick the Sanjugo you're joining at.");
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new HttpError(400, "That email doesn't look right.");
+    if (body.marketing && !email) throw new HttpError(400, "Add your email to get offers, or untick the box.");
+    if (!body.adult || !body.terms) throw new HttpError(400, "Please confirm you're 18 or over and agree to the Terms to join.");
+    const dup = await env.DB.prepare("SELECT id FROM loy_members WHERE phone = ?1 AND status = 'active'").bind(phone).first();
+    if (dup) { const e = new HttpError(409, "This number is already a member. Show the team at the bill — they can open your card on this phone in seconds."); e.code = "exists"; throw e; }
+    const token = loyKey(), now = new Date().toISOString();
+    const src = /^[a-z0-9-]{2,40}$/.test(String(body.src || "")) ? String(body.src) : null;
+    const id = loyId("m");
+    for (let i = 0; ; i++) {
+      try {
+        await env.DB.prepare(`INSERT INTO loy_members (id, code, token_hash, first_name, last_name, phone, email, birth_day, birth_month, marketing, marketing_at, branch, source,
+          joined_at, adult_at, terms_at, status) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?14, ?14, 'active')`).bind(id, loyMemberCode(branch, i > 25),
+          await sha256hex(token), firstName, lastName, phone, email || null, bDay, bMonth, body.marketing ? 1 : 0, body.marketing ? now : null, branch, src, now).run();
+        break;
+      } catch (e) { if (i > 40 || !/UNIQUE/i.test(e.message || "")) throw e; } // member code taken — draw another
+    }
+    await loyAddEntry(env, { member: id, kind: "join", points: plan.welcome, branch, note: src ? "via " + src : null },
+      env.DB.prepare("UPDATE loy_members SET points = points + ?2 WHERE id = ?1").bind(id, plan.welcome));
+    const m = await env.DB.prepare("SELECT * FROM loy_members WHERE id = ?1").bind(id).first();
+    return loyWithCookie(json({ token, card: await loyView(env, m, plan), plan: loyPlanPublic(plan) }), url, token);
+  }
+
+  if (path === "card" || path === "card/export") {
+    const m = await loyMemberByCard(request, env);
+    if (!m) { const e = new HttpError(401, "This card isn't on this phone any more."); e.code = "no_card"; throw e; }
+    if (path === "card/export") { // the guest's own copy of everything we hold about them
+      const { results } = await env.DB.prepare("SELECT kind, points, bill, cost, code, branch, note, created_at, void FROM loy_ledger WHERE member_id = ?1 ORDER BY created_at").bind(m.id).all();
+      const out = { programme: plan ? plan.name : "Sanjugo · Club 35", exported: new Date().toISOString(),
+        member: { code: m.code, firstName: m.first_name, lastName: m.last_name, mobile: loyPhoneShow(m.phone), email: m.email, birthday: m.birth_day && m.birth_month ? m.birth_day + "/" + m.birth_month : null,
+          joinedAt: m.joined_at, joinedAtBranch: m.branch, emailOffers: !!m.marketing, emailOffersSince: m.marketing_at, points: m.points, visits: m.visits, lastVisit: m.last_visit },
+        history: (results || []).map((r) => ({ when: r.created_at, what: r.kind, points: r.points, billPence: r.bill, discountPence: r.kind === "redeem" ? r.cost : null, code: r.code, branch: r.branch,
+          note: r.kind === "adjust" ? null : r.note, undone: !!r.void })) };
+      return new Response(JSON.stringify(out, null, 2), { headers: { "Content-Type": "application/json; charset=utf-8", "Content-Disposition": `attachment; filename="club35-${m.code}.json"`, "Cache-Control": "no-store" } });
+    }
+    if (POST) {
+      if (body.action === "marketing") {
+        const on = !!body.on;
+        if (on && !m.email) {
+          const email = String(body.email || "").trim().toLowerCase().slice(0, 120);
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new HttpError(400, "Add your email to get offers.");
+          await env.DB.prepare("UPDATE loy_members SET email = ?2 WHERE id = ?1").bind(m.id, email).run();
+        }
+        await env.DB.prepare("UPDATE loy_members SET marketing = ?2, marketing_at = ?3 WHERE id = ?1").bind(m.id, on ? 1 : 0, new Date().toISOString()).run();
+      } else if (body.action === "birthday") {
+        const d = Math.round(+body.day || 0), mo = Math.round(+body.month || 0);
+        if (m.birth_month) throw new HttpError(400, "Your birthday is already set — ask the team if it's wrong.");
+        if (!(mo >= 1 && mo <= 12 && d >= 1 && d <= 31)) throw new HttpError(400, "Pick the day and month.");
+        await env.DB.prepare("UPDATE loy_members SET birth_day = ?2, birth_month = ?3 WHERE id = ?1").bind(m.id, d, mo).run();
+      } else if (body.action === "leave") {
+        await loyForget(env, m, "Left from their card");
+        return loyWithCookie(json({ ok: true, left: true }), url, "");
+      } else throw new HttpError(400, "Unknown request");
+    }
+    const fresh = await env.DB.prepare("SELECT * FROM loy_members WHERE id = ?1").bind(m.id).first();
+    return loyWithCookie(json({ card: await loyView(env, fresh, plan), plan: plan ? loyPlanPublic(plan) : null }), url, m._token);
+  }
+
+  // ── Branch devices ──
+  if (path === "staff/setup" && POST) {
+    await loyLimit(env, "setup:" + loyIp(request), 20, 3600);
+    const code = String(body.code || "");
+    const d = code.length >= 20 ? await env.DB.prepare("SELECT * FROM loy_devices WHERE setup_hash = ?1 AND revoked = 0").bind(await sha256hex(code)).first() : null;
+    if (!d || Date.parse(d.setup_expires || 0) < Date.now()) throw new HttpError(400, "That set-up link has expired or was already used. Make a new one in Creator Studio → Loyalty → Staff devices.");
+    const token = loyKey();
+    await env.DB.prepare("UPDATE loy_devices SET token_hash = ?2, setup_hash = NULL, setup_expires = NULL, last_used = ?3 WHERE id = ?1").bind(d.id, await sha256hex(token), new Date().toISOString()).run();
+    return json({ token, device: { name: d.name, branch: d.branch } });
+  }
+  if (!path.startsWith("staff/")) throw new HttpError(404, "Unknown request");
+  const dev = await loyDevice(request, env);
+  const act = path.slice(6);
+  const member = async (id) => {
+    const m = await env.DB.prepare("SELECT * FROM loy_members WHERE id = ?1 AND status = 'active'").bind(String(id || "")).first();
+    if (!m) throw new HttpError(404, "That member isn't on the card any more.");
+    return m;
+  };
+  const usedToday = (id) => env.DB.prepare("SELECT created_at, branch, code, note FROM loy_ledger WHERE member_id = ?1 AND kind = 'redeem' AND void = 0 AND day = ?2").bind(id, londonDay()).first();
+  const oncePerVisit = (u) => new HttpError(409, `They already used ${u.note || "a discount"} today${u.branch ? " at " + u.branch : ""} (${loyTime(u.created_at)}${u.code ? ", code " + u.code : ""}). One per visit — undo that first if it was a mistake.`);
+  if (act === "me" && !POST) {
+    const day = londonDay();
+    const { results } = await env.DB.prepare(`SELECT l.id, l.kind, l.points, l.note, l.code, l.cost, l.created_at, l.void, m.first_name, m.last_name FROM loy_ledger l LEFT JOIN loy_members m ON m.id = l.member_id
+      WHERE l.device = ?1 AND l.day = ?2 AND l.kind IN ('earn', 'redeem') ORDER BY l.created_at DESC LIMIT 20`).bind(dev.id, day).all();
+    return json({ device: { name: dev.name, branch: dev.branch }, plan: plan ? loyPlanPublic(plan) : null,
+      today: (results || []).map((r) => ({ id: r.id, kind: r.kind, points: r.points, reward: r.note || "", code: r.code || "", name: r.first_name ? r.first_name + (r.last_name ? " " + r.last_name[0] + "." : "") : "Former member",
+        time: loyTime(r.created_at), void: !!r.void, undo: !r.void && Date.now() - Date.parse(r.created_at) < 15 * 60e3 })) });
+  }
+  if (act === "find" && !POST) {
+    await loyLimit(env, "find:" + dev.id, 300, 3600);
+    const q = String(url.searchParams.get("q") || "").trim().slice(0, 300);
+    const code = loyFindCode(q);
+    let rows = [];
+    if (code) rows = (await env.DB.prepare("SELECT * FROM loy_members WHERE code = ?1 AND status = 'active'").bind(code).all()).results || [];
+    else if (/^[A-Za-z0-9]{4}$/.test(q) && /[A-Za-z]/.test(q)) rows = (await env.DB.prepare("SELECT * FROM loy_members WHERE code = ?1 AND status = 'active'").bind(q.toUpperCase()).all()).results || []; // first-version codes
+    else {
+      const digits = q.replace(/\D/g, "");
+      if (digits.length < 4) throw new HttpError(400, "Scan their card, or type their member code (like A1234) or the last 4 digits of their mobile.");
+      const full = digits.length >= 10 ? loyPhone(q) : "";
+      rows = (full ? await env.DB.prepare("SELECT * FROM loy_members WHERE phone = ?1 AND status = 'active'").bind(full).all()
+        : await env.DB.prepare(`SELECT * FROM loy_members WHERE status = 'active' AND (phone LIKE ?1 ${digits.length <= 5 ? "OR substr(code, 2) = ?2" : ""}) ORDER BY last_visit DESC LIMIT 6`)
+          .bind("%" + digits, ...(digits.length <= 5 ? [digits] : [])).all()).results || [];
+    }
+    return json({ results: rows.slice(0, 6).map((m) => ({ id: m.id, firstName: m.first_name, lastName: m.last_name || "", phoneEnd: loyPhoneEnd(m.phone), code: m.code, codeShow: loyShowCode(m.code), points: m.points })) });
+  }
+  if (act === "member" && !POST) return json({ member: await loyView(env, await member(url.searchParams.get("id")), plan) });
+  if (!POST) throw new HttpError(405, "Method not allowed");
+  await loyLimit(env, "act:" + dev.id, 200, 3600);
+  if (act === "earn") {
+    if (!plan || !plan.open) throw new HttpError(400, "The loyalty card isn't open — an admin sets the status to Testing or Live in Creator Studio.");
+    const m = await member(body.id);
+    const bill = body.bill === "" || body.bill == null ? null : Math.round(+body.bill * 100);
+    if (bill != null && !(bill > 0)) throw new HttpError(400, "Type the food and drink total.");
+    if (bill != null && bill > 100000) throw new HttpError(400, `Over £1,000 — an admin can add these ${plan.unit} in Creator Studio.`);
+    if (plan.mode === "bill" && bill == null) throw new HttpError(400, "Type the food and drink total.");
+    if (plan.minSpend && bill != null && bill < plan.minSpend * 100) throw new HttpError(400, `${plan.unit} start from bills of £${plan.minSpend}.`);
+    const pts = plan.mode === "bill" ? Math.floor((bill / 100) * plan.rate + 1e-9) : plan.visitPoints;
+    if (pts < 1) throw new HttpError(400, `That bill is too small for any ${plan.unit}.`);
+    const today = await env.DB.prepare("SELECT created_at, branch FROM loy_ledger WHERE member_id = ?1 AND kind = 'earn' AND void = 0 AND day = ?2").bind(m.id, londonDay()).first();
+    if (today) throw new HttpError(409, `${plan.unit} were already added today${today.branch ? " at " + today.branch : ""} (${loyTime(today.created_at)}). One add per guest per day — an admin can fix mistakes in Creator Studio.`);
+    const e = await loyAddEntry(env, { member: m.id, kind: "earn", points: pts, bill, branch: dev.branch, device: dev.id, note: bill != null ? "Food and drink " + loyPounds(bill) : "Visit" },
+      env.DB.prepare("UPDATE loy_members SET points = points + ?2, earned = earned + ?2, visits = visits + 1, last_visit = ?3 WHERE id = ?1").bind(m.id, pts, new Date().toISOString()));
+    return json({ entry: { id: e.id, points: pts }, member: await loyView(env, await member(m.id), plan) });
+  }
+  if (act === "use") { // spend points as money off the bill → a discount code for the till
+    if (!plan || !plan.open) throw new HttpError(400, "The loyalty card isn't open — an admin sets the status to Testing or Live in Creator Studio.");
+    if (!(plan.useMax > 0)) throw new HttpError(400, `Spending ${plan.unit} is switched off in the plan.`);
+    const m = await member(body.id);
+    const bill = Math.round(+body.bill * 100 || 0), amount = Math.round(+body.amount * 100 || 0), stepP = Math.round(plan.useStep * 100);
+    if (!(bill > 0)) throw new HttpError(400, "Type the food and drink total on this bill.");
+    if (bill < plan.useMin * 100) throw new HttpError(400, `${plan.unit} can be used on bills of £${plan.useMin}+ food and drink (no service charge).`);
+    if (!(amount > 0) || amount % stepP) throw new HttpError(400, `Pick how much to take off, in ${loyPounds(stepP)} steps.`);
+    if (amount > plan.useMax * 100) throw new HttpError(400, `Up to ${loyPounds(Math.round(plan.useMax * 100))} a visit.`);
+    if (amount > bill) throw new HttpError(400, "That's more than the bill.");
+    const pts = Math.ceil(amount / plan.value - 1e-9);
+    if (pts > m.points) throw new HttpError(400, `They have ${m.points} ${plan.unit} — not enough for ${loyPounds(amount)} off.`);
+    const u = await usedToday(m.id);
+    if (u) throw oncePerVisit(u);
+    let e;
+    for (let i = 0; ; i++) {
+      try {
+        e = await loySpend(env, { member: m.id, kind: "redeem", points: -pts, bill, reward: "money", cost: amount, code: loyDiscountCode(dev.branch), branch: dev.branch, device: dev.id,
+          note: loyPounds(amount) + " off" }, pts);
+        break;
+      } catch (err) { if (i > 4 || !/UNIQUE/i.test(err.message || "")) throw err; } // discount code taken — draw another
+    }
+    await loySyncCost(env, e.day.slice(0, 7));
+    return json({ entry: { id: e.id, code: e.code, amount: amount / 100, points: -pts }, member: await loyView(env, await member(m.id), plan) });
+  }
+  if (act === "redeem") { // a reward from the plan (birthday treat, …) — also gets a code for the till
+    if (!plan) throw new HttpError(400, "There's no loyalty plan yet.");
+    const m = await member(body.id);
+    const rw = plan.rewards.find((r) => r.id === body.reward);
+    if (!rw || rw.type === "perk") throw new HttpError(400, "That reward isn't in the plan any more — reload.");
+    const v = (await loyView(env, m, plan)).rewards.find((r) => r.id === rw.id);
+    if (!v || !v.ready) throw new HttpError(400, `Not ready yet: ${v ? v.note.toLowerCase() : "reload"}.`);
+    const u = await usedToday(m.id);
+    if (u) throw oncePerVisit(u);
+    let e;
+    for (let i = 0; ; i++) {
+      try {
+        e = await loySpend(env, { member: m.id, kind: "redeem", points: -rw.points, reward: rw.id, cost: rw.cost * 100, code: loyDiscountCode(dev.branch), branch: dev.branch, device: dev.id, note: rw.name }, rw.points);
+        break;
+      } catch (err) { if (i > 4 || !/UNIQUE/i.test(err.message || "")) throw err; }
+    }
+    await loySyncCost(env, e.day.slice(0, 7));
+    return json({ entry: { id: e.id, code: e.code, points: -rw.points, reward: rw.name }, member: await loyView(env, await member(m.id), plan) });
+  }
+  if (act === "undo") {
+    const e = await env.DB.prepare("SELECT * FROM loy_ledger WHERE id = ?1 AND device = ?2 AND void = 0 AND kind IN ('earn', 'redeem')").bind(String(body.entry || ""), dev.id).first();
+    if (!e) throw new HttpError(404, "Nothing to undo — it may already be undone.");
+    if (Date.now() - Date.parse(e.created_at) > 15 * 60e3) throw new HttpError(400, "Undo only works for 15 minutes — ask an admin to fix it in Creator Studio.");
+    const m = await member(e.member_id);
+    if (m.points - e.points < 0) throw new HttpError(400, `They've already spent these ${plan ? plan.unit : "points"} — undo that first.`);
+    await env.DB.batch([env.DB.prepare("UPDATE loy_ledger SET void = 1 WHERE id = ?1").bind(e.id),
+      env.DB.prepare(e.kind === "earn" ? "UPDATE loy_members SET points = points - ?2, earned = earned - ?2, visits = MAX(0, visits - 1) WHERE id = ?1"
+        : "UPDATE loy_members SET points = points - ?2 WHERE id = ?1").bind(m.id, e.points)]);
+    if (e.kind === "redeem") await loySyncCost(env, e.day.slice(0, 7));
+    return json({ ok: true, member: await loyView(env, await member(m.id), plan) });
+  }
+  if (act === "card-link") { // staff open a guest's card on the guest's phone (new phone, cleared browser) — the old link stops working
+    const m = await member(body.id);
+    const token = loyKey();
+    await env.DB.prepare("UPDATE loy_members SET token_hash = ?2 WHERE id = ?1").bind(m.id, await sha256hex(token)).run();
+    return json({ url: url.origin + "/club#card=" + token });
+  }
+  throw new HttpError(404, "Unknown request");
+}
+
+// /api/loyalty/… — Creator Studio (signed in). Monthly numbers for the team; members, discount codes and devices for admins only.
+async function loyAdminRoute(request, env, url, viewer) {
+  await ensureLoyTables(env);
+  if (viewer.accessEnabled && !viewer.member) throw new HttpError(401, "Sign in first.");
+  const role = viewer.member ? viewer.member.role : "admin";
+  if (viewer.accessEnabled && (role === "video" || role === "reviews")) throw new HttpError(403, "Loyalty isn't part of your role.");
+  const admin = !viewer.accessEnabled || role === "admin";
+  const needAdmin = () => { if (!admin) throw new HttpError(403, "Only admins can see members, codes and devices."); };
+  const path = url.pathname.replace(/^\/api\/loyalty\/?/, "");
+  const POST = request.method === "POST";
+  const body = POST ? await request.json().catch(() => ({})) : {};
+  const byName = viewer.member ? viewer.member.name : String(body.by || "Admin").slice(0, 40); // body.by only counts with sign-in off (local testing)
+  const fullName = (m) => [m.first_name, m.last_name].filter(Boolean).join(" ");
+
+  if (path === "stats" && !POST) {
+    const { results } = await env.DB.prepare(`SELECT substr(day, 1, 7) AS month, COALESCE(branch, '') AS branch, kind, COUNT(*) AS n, SUM(points) AS pts, SUM(COALESCE(cost, 0)) AS cost
+      FROM loy_ledger WHERE void = 0 GROUP BY month, branch, kind ORDER BY month`).all();
+    const t = await env.DB.prepare("SELECT COUNT(*) AS members, SUM(points) AS points, SUM(marketing) AS marketing FROM loy_members WHERE status = 'active'").first();
+    const devices = await env.DB.prepare("SELECT COUNT(*) AS n FROM loy_devices WHERE revoked = 0 AND token_hash IS NOT NULL").first();
+    return json({ rows: results || [], members: (t && t.members) || 0, pointsOut: (t && t.points) || 0, marketing: (t && t.marketing) || 0, devices: (devices && devices.n) || 0 });
+  }
+  needAdmin();
+  if (path === "members" && !POST) {
+    const q = String(url.searchParams.get("q") || "").trim().slice(0, 60);
+    const digits = q.replace(/\D/g, ""), code = loyFindCode(q) || q.toUpperCase();
+    const rows = q ? (await env.DB.prepare(`SELECT * FROM loy_members WHERE status = 'active' AND (first_name LIKE ?1 OR last_name LIKE ?1 OR (first_name || ' ' || last_name) LIKE ?1 OR email LIKE ?1
+        OR code = ?2 ${digits.length >= 3 ? "OR phone LIKE ?3" : ""}) ORDER BY joined_at DESC LIMIT 100`).bind("%" + q + "%", code, ...(digits.length >= 3 ? ["%" + digits.replace(/^0/, "") + "%"] : [])).all()).results
+      : (await env.DB.prepare("SELECT * FROM loy_members WHERE status = 'active' ORDER BY joined_at DESC LIMIT 100").all()).results;
+    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM loy_members WHERE status = 'active'").first();
+    return json({ total: (n && n.n) || 0, members: (rows || []).map((m) => ({ id: m.id, firstName: m.first_name, lastName: m.last_name || "", phone: loyPhoneShow(m.phone), email: m.email || "",
+      code: m.code, points: m.points, visits: m.visits, lastVisit: m.last_visit, joined: m.joined_at, branch: m.branch || "", source: m.source || "", marketing: !!m.marketing,
+      birthDay: m.birth_day || null, birthMonth: m.birth_month || null })) });
+  }
+  if (path === "member" && !POST) {
+    const m = await env.DB.prepare("SELECT * FROM loy_members WHERE id = ?1 AND status = 'active'").bind(String(url.searchParams.get("id") || "")).first();
+    if (!m) throw new HttpError(404, "That member isn't on the card any more.");
+    const { results } = await env.DB.prepare(`SELECT l.*, d.name AS device_name FROM loy_ledger l LEFT JOIN loy_devices d ON d.id = l.device WHERE l.member_id = ?1 ORDER BY l.created_at DESC LIMIT 100`).bind(m.id).all();
+    return json({ member: { id: m.id, firstName: m.first_name, lastName: m.last_name || "", phone: loyPhoneShow(m.phone), email: m.email || "", code: m.code, points: m.points, earned: m.earned,
+      visits: m.visits, lastVisit: m.last_visit, joined: m.joined_at, branch: m.branch || "", source: m.source || "", marketing: !!m.marketing, birthDay: m.birth_day || null, birthMonth: m.birth_month || null },
+      history: (results || []).map((r) => ({ id: r.id, kind: r.kind, points: r.points, bill: r.bill, cost: r.cost, code: r.code || "", reward: r.note || "", branch: r.branch || "",
+        device: r.device_name || (r.device === "studio" ? "Creator Studio" : ""), by: r.by_name || "", at: r.created_at, void: !!r.void })) });
+  }
+  if (path === "codes" && !POST) { // discount codes made at the till — look one up, or check them against the till's discount report
+    const q = String(url.searchParams.get("q") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20);
+    const { results } = await env.DB.prepare(`SELECT l.id, l.code, l.points, l.bill, l.cost, l.reward, l.note, l.branch, l.created_at, l.void, d.name AS device_name, m.first_name, m.last_name, m.code AS member_code
+      FROM loy_ledger l LEFT JOIN loy_devices d ON d.id = l.device LEFT JOIN loy_members m ON m.id = l.member_id
+      WHERE l.kind = 'redeem' ${q ? "AND (REPLACE(COALESCE(l.code, ''), '-', '') LIKE ?1 OR m.code = ?2)" : ""} ORDER BY l.created_at DESC LIMIT 300`).bind(...(q ? ["%" + q + "%", q] : [])).all();
+    return json({ codes: (results || []).map((r) => ({ id: r.id, code: r.code || "", amount: (r.cost || 0) / 100, money: r.reward === "money", points: r.points, bill: r.bill, what: r.note || "",
+      branch: r.branch || "", device: r.device_name || "", at: r.created_at, undone: !!r.void, member: fullName(r) || "Former member", memberCode: r.member_code || "" })) });
+  }
+  if (path === "export" && !POST) { // guests who ticked the offers box — for the email tool
+    const { results } = await env.DB.prepare("SELECT first_name, last_name, email, marketing_at, branch FROM loy_members WHERE status = 'active' AND marketing = 1 AND email IS NOT NULL ORDER BY marketing_at").all();
+    const esc = (v) => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
+    const csv = "First name,Last name,Email,Agreed on,Branch\n" + (results || []).map((r) => [r.first_name, r.last_name, r.email, String(r.marketing_at || "").slice(0, 10), r.branch].map(esc).join(",")).join("\n");
+    return new Response(csv, { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="club35-offers-list-${londonDay()}.csv"`, "Cache-Control": "no-store" } });
+  }
+  if (path === "devices" && !POST) {
+    const { results } = await env.DB.prepare("SELECT id, name, branch, created_at, last_used, revoked, token_hash IS NOT NULL AS ready, setup_expires FROM loy_devices ORDER BY revoked, branch, name").all();
+    return json({ devices: (results || []).map((d) => ({ id: d.id, name: d.name, branch: d.branch, created: d.created_at, lastUsed: d.last_used, off: !!d.revoked, ready: !!d.ready,
+      waiting: !d.ready && !d.revoked && Date.parse(d.setup_expires || 0) > Date.now() })) });
+  }
+  if (!POST) throw new HttpError(405, "Method not allowed");
+  const now = new Date().toISOString();
+  const setupLink = async (id) => {
+    const code = loyKey();
+    await env.DB.prepare("UPDATE loy_devices SET setup_hash = ?2, setup_expires = ?3, token_hash = NULL, revoked = 0 WHERE id = ?1").bind(id, await sha256hex(code), new Date(Date.now() + 7 * 864e5).toISOString()).run();
+    return url.origin + "/staff#setup=" + code;
+  };
+  if (path === "devices/add") {
+    const name = String(body.name || "").trim().slice(0, 60);
+    if (!name) throw new HttpError(400, "Name the device, e.g. Host stand iPad.");
+    if (!LOY_BRANCHES.includes(body.branch)) throw new HttpError(400, "Pick the branch.");
+    const id = loyId("dev");
+    await env.DB.prepare("INSERT INTO loy_devices (id, name, branch, created_at, created_by, revoked) VALUES (?1, ?2, ?3, ?4, ?5, 0)").bind(id, name, body.branch, now, byName).run();
+    return json({ id, link: await setupLink(id) });
+  }
+  if (path === "devices/link") {
+    const d = await env.DB.prepare("SELECT id FROM loy_devices WHERE id = ?1").bind(String(body.id || "")).first();
+    if (!d) throw new HttpError(404, "That device is gone — reload.");
+    return json({ link: await setupLink(d.id) });
+  }
+  if (path === "devices/off") {
+    await env.DB.prepare("UPDATE loy_devices SET revoked = 1, token_hash = NULL, setup_hash = NULL WHERE id = ?1").bind(String(body.id || "")).run();
+    return json({ ok: true });
+  }
+  const m = await env.DB.prepare("SELECT * FROM loy_members WHERE id = ?1 AND status = 'active'").bind(String(body.id || "")).first();
+  if (!m) throw new HttpError(404, "That member isn't on the card any more.");
+  if (path === "adjust") {
+    const pts = Math.round(+body.points || 0);
+    const note = String(body.note || "").trim().slice(0, 160);
+    if (!pts || Math.abs(pts) > 5000) throw new HttpError(400, "Type the points to add (or take off with a minus), up to 5,000.");
+    if (!note) throw new HttpError(400, "Say why — it shows in their history.");
+    if (m.points + pts < 0) throw new HttpError(400, `They only have ${m.points} points.`);
+    await loyAddEntry(env, { member: m.id, kind: "adjust", points: pts, device: "studio", by: byName, note },
+      env.DB.prepare("UPDATE loy_members SET points = points + ?2 WHERE id = ?1").bind(m.id, pts));
+    return json({ ok: true });
+  }
+  if (path === "remove") {
+    await loyForget(env, m, "Removed by " + byName);
+    return json({ ok: true });
+  }
+  throw new HttpError(404, "Unknown request");
+}
+
+// Nightly: points expire after the plan's months without a visit; details are wiped after 2 years without a visit.
+async function loyNightly(env) {
+  await ensureLoyTables(env);
+  await env.DB.prepare("DELETE FROM loy_hits WHERE until < ?1").bind(new Date().toISOString()).run();
+  const thisMonth = londonDay().slice(0, 7), d = new Date(thisMonth + "-15T12:00:00Z");
+  d.setUTCMonth(d.getUTCMonth() - 1);
+  for (const mo of [thisMonth, d.toISOString().slice(0, 7)]) await loySyncCost(env, mo); // budget lines always match the points history
+  const plan = await loyPlan(env);
+  if (plan && plan.expiry > 0) {
+    const cut = new Date(Date.now() - plan.expiry * 30.44 * 864e5).toISOString();
+    const { results } = await env.DB.prepare("SELECT id, points, branch FROM loy_members WHERE status = 'active' AND points > 0 AND COALESCE(last_visit, joined_at) < ?1 LIMIT 300").bind(cut).all();
+    for (const m of results || []) {
+      await loyAddEntry(env, { member: m.id, kind: "expire", points: -m.points, note: `${plan.unit} expired — ${plan.expiry} months without a visit` },
+        env.DB.prepare("UPDATE loy_members SET points = 0 WHERE id = ?1").bind(m.id));
+    }
+  }
+  const old = new Date(Date.now() - 730 * 864e5).toISOString();
+  const { results: gone } = await env.DB.prepare("SELECT * FROM loy_members WHERE status = 'active' AND COALESCE(last_visit, joined_at) < ?1 LIMIT 300").bind(old).all();
+  for (const m of gone || []) await loyForget(env, m, "Removed after 2 years without a visit");
 }
 
 const STUDY_WHY_SYSTEM = `You are the social media analyst for SANJUGO, a modern Japanese restaurant group in London (Shoreditch, Angel, Victoria). You get one published post with its numbers, its caption and how it compares with the account's usual results. Explain in plain words why it did well or badly, so the team can repeat or avoid it. Reply with 3 to 5 short bullet points starting with "- ", no intro, no headings. Be specific to this post: the hook (first line), the offer or promotion, the collaborator, the timing (day and time), caption length, and the numbers versus usual. Don't invent anything that isn't in the data.`;
@@ -4438,13 +5025,19 @@ async function manychatRoute(request, env, url, viewer, ctx) {
       return { code: l.code, name: l.name, url: l.url, campaign: l.campaign || "", keyword: l.keyword || "", createdBy: l.created_by, createdAt: l.created_at, clicks: c.n || 0, clicks7: c.n7 || 0, people: c.people || 0 }; }),
       keywords: (await engConfig(env)).keywords });
   }
+  if (GET && path === "links/monthly") { // clicks per month on the tracked links of one campaign
+    const camp = String(url.searchParams.get("campaign") || "").slice(0, 80);
+    if (!camp) throw new HttpError(400, "Which campaign?");
+    const { results } = await env.DB.prepare("SELECT substr(c.day, 1, 7) AS month, COUNT(*) AS clicks, COUNT(DISTINCT c.sub_id) AS people FROM mc_clicks c JOIN mc_links l ON l.code = c.code WHERE l.campaign = ?1 GROUP BY month ORDER BY month").bind(camp).all();
+    return json({ months: results || [] });
+  }
   if (POST && path === "links/save") {
     adminOnly();
     const name = String(body.name || "").trim().slice(0, 80);
     const dest = String(body.url || "").trim().slice(0, 1000);
     const code = String(body.code || "").trim().toLowerCase();
     if (!name) throw new HttpError(400, "Give the link a name.");
-    if (!/^https:\/\/[^\s]+\.[^\s]+$/.test(dest)) throw new HttpError(400, "The page address has to start with https://");
+    if (!/^https:\/\/[^\s]+\.[^\s]+$/.test(dest) && !/^\/join(\?[\w=&%.-]*)?$/.test(dest)) throw new HttpError(400, "The page address has to start with https://");
     if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(code)) throw new HttpError(400, "Short name: 2–40 letters, numbers or dashes.");
     const existing = await env.DB.prepare("SELECT deleted FROM mc_links WHERE code = ?1").bind(code).first();
     if (existing && !existing.deleted && body.editing !== code) throw new HttpError(400, "That short name is taken — pick another.");
@@ -4718,7 +5311,7 @@ Answer with JSON only: {"pick":"the best reply","alts":["another option","anothe
 const ENG_REVIEW_SYSTEM = `You write replies to Google reviews for SANJUGO, a modern Japanese comfort restaurant group in London.
 Voice: warm, simple, human and quietly confident ("luxury brands never panic"). 2 to 4 short sentences. Thank the guest by first name when you have it and mention one specific thing they said.
 4–5 stars: grateful and warm, end with a soft invitation back ("We'll save you a seat."). 1–3 stars: thank them, apologise sincerely for what went wrong without excuses or arguing, say the team will look into it, and invite them to get in touch so we can put it right — never invent an email address or phone number. A rating with no text: one or two warm sentences.
-Never offer refunds, discounts or free food. Never invent facts. Say "guests", never customers. Don't use: amazing, best ever, must try, OMG, epic, crazy, insane, cheap, discount, deal. Sign off "— The SANJUGO team". Reply in the review's language.
+Never offer refunds, discounts or free food. Never mention our loyalty scheme, points, stamps, rewards or member treats — Google bans anything that links rewards to reviews. Never invent facts. Say "guests", never customers. Don't use: amazing, best ever, must try, OMG, epic, crazy, insane, cheap, discount, deal. Sign off "— The SANJUGO team". Reply in the review's language.
 Answer with JSON only: {"pick":"the best reply","alts":["another option"],"check":"anything the manager should check first, or empty"}`;
 
 function engParseDraft(raw) {

@@ -524,6 +524,7 @@ function Icon({name, size=18, strokeWidth=1.8, style}){
     workspace: <><path d="M3 7.5A2.5 2.5 0 015.5 5h3.6l2 2.2h7.4A2.5 2.5 0 0121 9.7v7.8a2.5 2.5 0 01-2.5 2.5h-13A2.5 2.5 0 013 17.5z" {...p}/><path d="M9.5 13.5l2 2 3.5-4" {...p}/></>,
     folder: <><path d="M3 7.5A2.5 2.5 0 015.5 5h3.6l2 2.2h7.4A2.5 2.5 0 0121 9.7v7.8a2.5 2.5 0 01-2.5 2.5h-13A2.5 2.5 0 013 17.5z" {...p}/></>,
     megaphone: <><path d="M3 10v4a1 1 0 001 1h2l5 4V5L6 9H4a1 1 0 00-1 1z" {...p}/><path d="M15 9a3.5 3.5 0 010 6M18 6.5a7 7 0 010 11" {...p}/></>,
+    gift: <><rect x="3" y="8" width="18" height="4" rx="1" {...p}/><path d="M12 8v13M19 12v7a2 2 0 01-2 2H7a2 2 0 01-2-2v-7" {...p}/><path d="M7.5 8a2.5 2.5 0 010-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 010 5" {...p}/></>,
     bulb: <><path d="M9 18h6M10 21h4" {...p}/><path d="M12 3a6 6 0 00-3.6 10.8c.7.6 1.1 1.4 1.1 2.2h5c0-.8.4-1.6 1.1-2.2A6 6 0 0012 3z" {...p}/></>,
     film: <><rect x="3" y="4" width="18" height="16" rx="2.5" {...p}/><path d="M7.5 4v16M16.5 4v16M3 9h4.5M3 15h4.5M16.5 9H21M16.5 15H21" {...p}/></>,
     maximize: <><path d="M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5" {...p}/></>,
@@ -1374,6 +1375,7 @@ const NAV_ITEMS = [
   {id:"library", label:"Content Library", icon:"grid"},
   {id:"published", label:"Published Content", icon:"published"},
   {id:"campaigns", label:"Campaigns", icon:"megaphone"},
+  {id:"loyalty", label:"Loyalty", icon:"gift"},
   {id:"analytics", label:"Analytics", icon:"analytics"},
   {id:"settings", label:"Settings", icon:"settings"},
 ];
@@ -4026,6 +4028,7 @@ const CAMP_TYPES = {
   holiday:{label:"Holiday", c:"var(--amber)", s:"var(--amber-soft)", rgb:[214,140,20]},
   email:{label:"Email", c:"var(--blue)", s:"var(--blue-soft)", rgb:[55,138,221]},
   offer:{label:"Offer / promo", c:"var(--green)", s:"var(--green-soft)", rgb:[40,150,90]},
+  loyalty:{label:"Loyalty", c:"var(--cyan)", s:"var(--cyan-soft)", rgb:[20,150,170]},
   other:{label:"Other", c:"var(--ink-soft)", s:"var(--surface-2)", rgb:[120,120,120]},
 };
 const CAMP_STATUS = {idea:["Idea","var(--ink-soft)","var(--surface-2)"], planning:["Planning","var(--amber)","var(--amber-soft)"], live:["Live","var(--green)","var(--green-soft)"], finished:["Finished","var(--blue)","var(--blue-soft)"]};
@@ -4171,6 +4174,7 @@ function useCampData(){
     const d = await r.json().catch(()=>({})); if(!r.ok) throw new Error(d.error || "Couldn't save"); return d; };
   const save = async doc=>{ const d = await post("save", {doc}); setDocs(ds=>[...(ds||[]).filter(x=>x.id!==d.doc.id), d.doc]); return d.doc; };
   const del = async id=>{ await post("delete", {id}); setDocs(ds=>(ds||[]).filter(x=>x.id!==id)); };
+  const put = doc=>setDocs(ds=>[...(ds||[]).filter(x=>x.id!==doc.id), doc]);
   // Workspace shoots count as Food costs (to their campaign if they have one), so budgets and charts include them.
   const all = useMemo(()=>{
     if(!docs) return docs;
@@ -4179,7 +4183,7 @@ function useCampData(){
       category:"Food", supplier:"Workspace shoot", note:p.title, amount: Math.round(foodTotal(p.food, menu)*100)/100})).filter(x=>x.amount>0);
     return [...docs, ...shoots];
   }, [docs, projects]);
-  return {docs: all, rawDocs: docs, projects, study, err, load, save, del, setStudy, post};
+  return {docs: all, rawDocs: docs, projects, study, err, load, save, del, put, setStudy, post};
 }
 function guessCampType(name){ const n = String(name||"").toLowerCase();
   return /lunch|menu|creation|dish|roll|ramen|sushi/.test(n) ? "menu" : /influenc|collab/.test(n) ? "influencer" : /christmas|new year|valentine|easter|halloween|mother|father/.test(n) ? "holiday" : /email|newsletter/.test(n) ? "email" : "offer"; }
@@ -5716,6 +5720,891 @@ function DashGlance({items, go}){
   );
 }
 
+/* ============================== LOYALTY ============================== */
+// The loyalty programme: the plan (how it works, rewards, wording, terms), the launch checklist, monthly numbers and join links.
+// Guests' names, emails and phone numbers stay in SevenRooms or the stamp-card app — only monthly totals come in here.
+// Saved as campaign docs (/api/camp): "loyalty" (the plan), "loyalty_task" (one per checklist line — anyone on the team can tick,
+// via /api/camp/loyalty-tick) and "loyalty_month" (one per month). A matching campaign (LOYALTY_CAMP_ID, type "loyalty") is kept
+// in step with the plan so posts (Create Content), tracked links and reward costs (Campaigns → Budget) can point at it.
+const LOYALTY_CAMP_ID = "c_loyalty";
+const LOY_STATUS = {planning:["Planning","var(--amber)","var(--amber-soft)"], testing:["Testing","var(--blue)","var(--blue-soft)"], live:["Live","var(--green)","var(--green-soft)"], paused:["Paused","var(--ink-soft)","var(--surface-2)"]};
+const LOY_ROUTES = {studio:"Our points card (Creator Studio)", undecided:"Not decided yet", sevenrooms:"SevenRooms visits & perks", wallet:"Wallet stamp card", other:"Other"};
+const LOY_RW_TYPES = {points:"Points", welcome:"On joining", birthday:"Birthday month", perk:"Always (perk)"};
+const LOY_QR_LIB = "https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js";
+const LOY_GROUPS = ["Decide","Legal & data","Branches","Content & links","Launch"];
+const LOY_FIELDS = [["newMembers","New members"],["members","Members"],["visits","Visits"],["rewards","Rewards"],["cost","Cost £"]];
+const LOY_BANNED = /\b(discounts?|deals?|cheap|amazing|epic|insane|hurry|limited time|customers?|budget)\b|\d+\s?% ?off/i;
+const LOY_DRAFT = {
+  name:"Sanjugo · Club 35", status:"planning", route:"studio", branches:["Shoreditch","Angel","Victoria"], launch:"",
+  join:"One QR code on every table, and the link in our Instagram bio. Guests pick the Sanjugo they're joining at, and their member code starts with its letter (S, A or V). Staff scan the guest's QR, or type the code or the last 4 digits of their mobile.",
+  intro:"Our free loyalty club. Earn 1 Koban for every £1 on food and drink, and every Koban is worth 1p.",
+  earn:{mode:"bill", rate:1, visitPoints:10, minSpend:"", expiry:12},
+  koban:{unit:"Koban", value:1, welcome:500, minBill:35, step:1, maxVisit:10},
+  rewards:[
+    {id:"rw_birthday", type:"birthday", name:"Birthday treat", points:"", cost:""},
+  ],
+  finePrint:"Members only. Koban on bills of £35+ food and drink, up to £10 a visit, not with other offers. Terms apply.",
+  marketing:"Optional: email me Club 35 offers and news. I can switch these off any time.",
+  privacy:"",
+  terms:"",
+};
+const LOY_TASKS = [
+  ["Decide","Agree Koban rules: welcome bonus, £35 minimum bill, up to £10 a visit"],
+  ["Decide","How the till records a Koban code (discount note or reference)"],
+  ["Decide","Set the monthly reward budget"],
+  ["Legal & data","Final terms and conditions (paste them in the Plan tab)"],
+  ["Legal & data","Update the privacy notice (points card and news emails)"],
+  ["Branches","Set up a staff phone or iPad at each branch (Staff devices tab)"],
+  ["Branches","Staff briefing — Shoreditch"],
+  ["Branches","Staff briefing — Angel"],
+  ["Branches","Staff briefing — Victoria"],
+  ["Branches","Table QR cards for each branch (Join links tab)"],
+  ["Content & links","Join link in the Instagram bio"],
+  ["Content & links","ManyChat keyword JOIN → DM with the join link"],
+  ["Content & links","Plan the launch content in Workspace"],
+  ["Launch","Test it: join, add to Apple Wallet, scan, add a bill, use Koban, undo"],
+  ["Launch","Soft launch with staff and friends for a week (status: Testing)"],
+  ["Launch","Launch day (status: Live)"],
+];
+const LOY_RULES = [
+  "Never give points or treats for a review, or for changing one. Google removes those reviews and UK law bans hidden incentives.",
+  "Koban only for a real bill, once per guest per day, and one Koban use per visit. Every use gets a till code. No favours.",
+  "Koban come off the bill, but in our wording we talk about Koban and treats — never “discount”, “deal” or “cheap”.",
+  "Terms go in the fine print at the bottom, never in the headline.",
+  "News emails only to guests who tick the box (left unticked), with an unsubscribe link in every email.",
+  "Keep alcohol out of rewards unless the licence holder has checked it.",
+  "Guests' details stay in the points card: only admins see them, guests can leave from their card, and details are deleted after 2 years without a visit.",
+];
+// Older plans described rewards with "when" text; the server uses the same rules (loyRewardsOf in worker.js).
+const loyRwId = r => String(r.id || "rw_"+String(r.name||"").trim().slice(0,120).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,30));
+function loyRwType(r){ const at = String(r.at||"").toLowerCase(); return LOY_RW_TYPES[r.type] ? r.type : /join/.test(at) ? "welcome" : /birthday/.test(at) ? "birthday" : /always/.test(at) ? "perk" : "points"; }
+function loyRewards(p){
+  return ((p && p.rewards) || []).filter(r=>r && String(r.name||"").trim()).map(r=>{ const type = loyRwType(r);
+    return {...r, id:loyRwId(r), type, name:String(r.name).trim(), points: type==="points" ? Math.max(1, Math.round(+r.points||100)) : 0}; });
+}
+function loyEarnText(e){
+  e = e || {};
+  if(!e.mode && e.per) return e.per;
+  const r = +e.rate || 1;
+  return e.mode==="visit" ? (+e.visitPoints||10)+" points per visit" : (r===1 ? "1 point" : r+" points")+" per £1 spent";
+}
+// Live monthly numbers from the points card (GET /api/loyalty/stats) in the same shape as typed-in months.
+function loyLiveMonths(stats){
+  const rows = (stats && stats.rows) || [];
+  if(!rows.length) return [];
+  const first = rows.map(r=>r.month).sort()[0], now = new Date().toISOString().slice(0,7);
+  const list = []; for(let m = first; m<=now && list.length<60; ){ list.push(m); const d = new Date(m+"-15T12:00:00Z"); d.setUTCMonth(d.getUTCMonth()+1); m = d.toISOString().slice(0,7); }
+  const cum = {};
+  return list.map(month=>{
+    const branches = {};
+    const b = k => branches[k] || (branches[k] = {newMembers:0, members:0, visits:0, rewards:0, cost:0});
+    rows.filter(r=>r.month===month).forEach(r=>{ const k = r.branch || "Online", x = b(k);
+      if(r.kind==="join"){ x.newMembers += r.n; cum[k] = (cum[k]||0) + r.n; }
+      else if(r.kind==="leave") cum[k] = (cum[k]||0) - r.n;
+      else if(r.kind==="earn") x.visits += r.n;
+      else if(r.kind==="redeem"){ x.rewards += r.n; x.cost += (r.cost||0)/100; } });
+    Object.keys(cum).forEach(k=>{ b(k).members = cum[k]; });
+    return {id:"live_"+month, month, live:true, branches};
+  }).reverse();
+}
+async function loyApi(path, body){
+  const r = await fetch("/api/loyalty/"+path, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : {cache:"no-store"});
+  const d = await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(d.error || "Something went wrong — try again");
+  return d;
+}
+const loyAgo = iso=>{ if(!iso) return "never"; const m = Math.max(0, Math.round((Date.now()-new Date(iso))/60000)); return m<1? "just now" : m<60? m+" min ago" : m<1440? Math.round(m/60)+" h ago" : Math.round(m/1440)+" d ago"; };
+function useQrImage(text, size){
+  const [img, setImg] = useState("");
+  useEffect(()=>{ let on = true; setImg("");
+    if(text) loadScriptOnce(LOY_QR_LIB).then(()=>{ if(on) setImg(new window.QRious({value:text, size:size||600, level:"M"}).toDataURL()); }).catch(()=>{});
+    return ()=>{ on = false; }; }, [text, size]);
+  return img;
+}
+function LoyQr({text, file, caption}){
+  const img = useQrImage(text);
+  return <div style={{textAlign:"center", flexShrink:0}}>
+    {img ? <img src={img} alt={"QR code: "+text} style={{display:"block", margin:"0 auto", width:200, height:200, boxSizing:"border-box", imageRendering:"pixelated", background:"#fff", padding:8, borderRadius:10, border:"1px solid var(--border)"}}/> : <div style={{width:200, margin:"0 auto"}}><Skeleton h={200}/></div>}
+    {caption && <div style={{fontSize:12, color:"var(--ink-mute)", marginTop:6}}>{caption}</div>}
+    {img && <a href={img} download={(file||"qr-code")+".png"} style={{display:"inline-block", marginTop:6, fontSize:12.5, fontWeight:600, color:"var(--accent)"}}>Download PNG</a>}
+  </div>;
+}
+function loyTotals(m){
+  const b = (m && m.branches) || {};
+  const has = k => b[k] && LOY_FIELDS.some(([f])=>b[k][f]!=null && b[k][f]!=="");
+  const named = Object.keys(b).filter(k=>k!=="All" && has(k));
+  const keys = named.length ? named : (has("All") ? ["All"] : []);
+  const out = {}; LOY_FIELDS.forEach(([f])=>{ out[f] = keys.reduce((a,k)=>a+(+b[k][f]||0), 0); });
+  return out;
+}
+function loyaltySummary(p){
+  const rw = loyRewards(p).map(r=>(r.type==="points"? r.points+" points" : LOY_RW_TYPES[r.type])+": "+r.name).join("; ");
+  const e = p.earn || {};
+  return [`Loyalty programme "${p.name}" — ${(LOY_STATUS[p.status]||LOY_STATUS.planning)[0].toLowerCase()}${p.launch? ", launching "+fmtDay(p.launch)+" "+p.launch.slice(0,4) : ""}.`,
+    p.join? "Join: "+p.join : "",
+    "Earn: "+loyEarnText(e)+(e.minSpend? ", on bills of £"+e.minSpend+" or more" : "")+(p.route==="studio"? ", added by staff when guests pay, once per guest per day" : "")+".",
+    rw? "Rewards: "+rw+"." : "",
+    p.finePrint? "Fine print for posts (last line, small): "+p.finePrint : "",
+    "Never reward reviews. Rewards are food and moments, never discounts."].filter(Boolean).join("\n");
+}
+const loyOwners = ()=>USERS.filter(u=>u.active!==false && u.role!=="video" && u.role!=="reviews").map(u=>({value:u.id, label:u.name}));
+const loyWho = id => (USERS.find(u=>u.id===id)||{}).name || "";
+const loyHead = {fontSize:12, fontWeight:700, color:"var(--ink-mute)", textTransform:"uppercase", letterSpacing:".03em"};
+function loyCopy(text, what, toast){
+  try{ navigator.clipboard.writeText(text).then(()=>toast((what||"Text")+" copied"), ()=>toast("Couldn't copy — select it and copy by hand", "warn")); }
+  catch(e){ toast("Couldn't copy — select it and copy by hand", "warn"); }
+}
+
+function LoyaltyPage(){
+  const {state, dispatch} = useApp();
+  const me = USERS.find(u=>u.id===state.currentUserId) || {};
+  const admin = me.role==="admin";
+  const data = useCampData();
+  const docs = data.rawDocs;
+  const toast = (message, variant)=>dispatch({type:"ADD_TOAST", message, variant});
+  const [tab, setTab] = useState(null);
+  const [busy, setBusy] = useState("");
+  const plan = (docs||[]).find(d=>d.kind==="loyalty");
+  const tasks = useMemo(()=>(docs||[]).filter(d=>d.kind==="loyalty_task").sort((a,b)=>(a.order||0)-(b.order||0) || String(a.id).localeCompare(String(b.id))), [docs]);
+  const months = useMemo(()=>(docs||[]).filter(d=>d.kind==="loyalty_month").sort((a,b)=>String(b.month).localeCompare(String(a.month))), [docs]);
+  const [links, setLinks] = useState(null);
+  const [linkMonths, setLinkMonths] = useState([]);
+  const [stats, setStats] = useState(null);
+  const loadStats = useCallback(()=>{ loyApi("stats").then(setStats).catch(()=>setStats({rows:[], members:0, devices:0})); }, []);
+  useEffect(()=>{ loadStats(); }, []);
+  const live = useMemo(()=>loyLiveMonths(stats), [stats]);
+  const allMonths = useMemo(()=>{ const have = new Set(live.map(m=>m.month)); return [...live, ...months.filter(m=>!have.has(m.month))].sort((a,b)=>String(b.month).localeCompare(String(a.month))); }, [live, months]);
+  const loadLinks = useCallback(()=>{
+    fetch("/api/manychat/links", {cache:"no-store"}).then(r=>r.ok? r.json() : null)
+      .then(d=>setLinks(d ? {...d, links:(d.links||[]).filter(l=>l.campaign===LOYALTY_CAMP_ID)} : {links:[], keywords:[], goBase:""}))
+      .catch(()=>setLinks({links:[], keywords:[], goBase:""}));
+    fetch("/api/manychat/links/monthly?campaign="+LOYALTY_CAMP_ID, {cache:"no-store"}).then(r=>r.ok? r.json() : {months:[]}).then(d=>setLinkMonths(d.months||[])).catch(()=>{});
+  }, []);
+  useEffect(()=>{ loadLinks(); }, []);
+
+  async function savePlan(patch){
+    const saved = await data.save({...(plan||{}), ...patch, kind:"loyalty", id:"loyalty_plan", campaignId:LOYALTY_CAMP_ID});
+    // Keep the matching campaign in step: Create Content, tracked links and the budget point at it.
+    const old = (data.rawDocs||[]).find(d=>d.kind==="campaign" && d.id===LOYALTY_CAMP_ID) || {};
+    const start = saved.launch || "";
+    const camp = {kitchen:{dishes:[], dates:"", notes:""}, tasks:[], collabs:[], track:{items:"", codes:"", emails:""}, results:{}, ...old,
+      kind:"campaign", id:LOYALTY_CAMP_ID, name:saved.name, type:"loyalty", status: saved.status==="live" ? "live" : saved.status==="paused" ? "finished" : "planning",
+      start, end: start ? (old.end && old.end>start ? old.end : isoDay(new Date(Date.parse(start+"T12:00:00Z")+364*86400e3))) : "",
+      branches: saved.branches || [...CAMP_BRANCHES], owner: old.owner || saved.owner || me.id, details: loyaltySummary(saved)};
+    await data.save(camp);
+    const patchC = {name:saved.name, details:camp.details, finePrint:saved.finePrint||"", archived:false};
+    if(state.campaigns.some(x=>x.id===LOYALTY_CAMP_ID)) dispatch({type:"UPDATE_CAMPAIGN", id:LOYALTY_CAMP_ID, patch:patchC});
+    else dispatch({type:"ADD_CAMPAIGN", campaign:{id:LOYALTY_CAMP_ID, brand:BRANDS[0].id, createdAt:new Date().toISOString(), ...patchC}});
+    return saved;
+  }
+  async function start(){
+    setBusy("Setting up the draft plan…");
+    try{
+      await savePlan({...LOY_DRAFT, owner:me.id});
+      await Promise.all(LOY_TASKS.map(([group, title], i)=>data.save({kind:"loyalty_task", id:"lt_"+String(i+1).padStart(2,"0")+"_"+Math.random().toString(36).slice(2,7), group, title, owner:"", due:"", done:false, order:i+1})));
+      toast("Draft plan ready — change anything you like");
+    }catch(e){ toast(e.message, "danger"); }
+    setBusy("");
+  }
+  async function tick(t, done){
+    data.put({...t, done, doneBy: done? me.id : null, doneAt: done? new Date().toISOString() : null});
+    try{ const d = await data.post("loyalty-tick", {id:t.id, done}); data.put(d.doc); }
+    catch(e){ data.put(t); toast(e.message, "danger"); }
+  }
+
+  if(docs===null) return <div><PageHeader title="Loyalty" subtitle="Loading…"/><Skeleton h={220}/></div>;
+  const errBox = data.err && <div style={{padding:"9px 12px", borderRadius:10, background:"var(--red-soft)", color:"var(--red)", fontSize:13, marginBottom:12}}>{data.err}</div>;
+  if(!plan) return (
+    <div>
+      <PageHeader title="Loyalty" subtitle="Plan, launch and results"/>
+      {errBox}
+      <Card><EmptyState icon="gift" title="No loyalty plan yet" subtitle={admin ? "Start from a draft: how it works, rewards, wording, terms and a launch checklist. Change anything after." : "An admin can start the plan."}
+        action={admin && <Button variant="primary" icon="plus" onClick={start} disabled={!!busy}>{busy || "Start with a draft plan"}</Button>}/></Card>
+      <div style={{marginTop:14}}><LoyRules/></div>
+    </div>);
+
+  const T = tab || (plan.status==="live" ? "numbers" : "checklist");
+  const L = allMonths[0] ? loyTotals(allMonths[0]) : null, P = allMonths[1] ? loyTotals(allMonths[1]) : null;
+  const yr = String(new Date().getFullYear());
+  const yearCost = allMonths.filter(m=>String(m.month).startsWith(yr)).reduce((a,m)=>a+loyTotals(m).cost, 0);
+  const liveMembers = live.length ? (stats.members||0) : null;
+  const ls = (links && links.links) || [];
+  const taps = ls.reduce((a,l)=>a+(l.clicks||0), 0), taps7 = ls.reduce((a,l)=>a+(l.clicks7||0), 0);
+  const doneN = tasks.filter(t=>t.done).length;
+  const posts = state.contentItems.filter(i=>i.campaign===LOYALTY_CAMP_ID);
+  const n = v => Math.round(v).toLocaleString("en-GB");
+  const highlight = (label, value, sub, tone) => <div key={label} style={{flex:"1 1 120px", minWidth:0, padding:"12px 16px", borderLeft:"1px solid var(--border)"}}>
+    <div style={{fontSize:11.5, color:"var(--ink-mute)", fontWeight:600, textTransform:"uppercase", letterSpacing:".03em"}}>{label}</div>
+    <div style={{fontSize:20, fontWeight:700, margin:"2px 0", color: tone==="neg"? "var(--red)" : tone==="pos"? "var(--green)" : "var(--ink)"}}>{value}</div>
+    <div style={{fontSize:11.5, color:"var(--ink-mute)", whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis"}}>{sub}</div></div>;
+  const tabsDef = [["checklist","Launch checklist", tasks.length-doneN || null], ["plan","Plan"], ...(admin? [["members","Members", stats && stats.members || null]] : []), ["numbers","Numbers", allMonths.length || null],
+    ["links","Join links & posts", (ls.length+posts.length) || null], ...(admin? [["codes","Till codes"], ["devices","Staff devices", stats && stats.devices || null]] : [])];
+  return (
+    <div style={{display:"flex", flexDirection:"column", gap:14}}>
+      <PageHeader title="Loyalty" subtitle={admin? "Plan, launch and results" : "Admins change the plan · anyone can tick the checklist"}/>
+      {errBox}
+      <LoyHeader plan={plan} admin={admin} savePlan={savePlan} toast={toast}/>
+      <Card style={{padding:0, overflow:"hidden"}}>
+        <div style={{display:"flex", flexWrap:"wrap", marginLeft:-1}}>
+          {highlight("Members", liveMembers!=null? n(liveMembers) : L? n(L.members) : "—", liveMembers!=null? "on the card now" : L? "end of "+monthLabel(allMonths[0].month, true) : "add in Numbers")}
+          {highlight("New members", L? n(L.newMembers) : "—", P? (L.newMembers>=P.newMembers? "+" : "−")+n(Math.abs(L.newMembers-P.newMembers))+" vs "+monthLabel(allMonths[1].month) : L? monthLabel(allMonths[0].month, true) : "per month", P? (L.newMembers>=P.newMembers? "pos" : "neg") : null)}
+          {highlight("Visits", L? n(L.visits) : "—", "recorded")}
+          {highlight("Rewards", L? n(L.rewards) : "—", L && L.visits? (L.rewards/L.visits*100).toFixed(1)+" per 100 visits" : "given out")}
+          {highlight("Reward cost", L? money(L.cost) : "—", money(yearCost)+" in "+yr)}
+          {highlight("Join link taps", links? n(taps) : "—", n(taps7)+" in 7 days")}
+          {highlight("Checklist", doneN+"/"+tasks.length, tasks.length-doneN ? (tasks.length-doneN)+" to do" : "all done", !tasks.length || doneN===tasks.length ? "pos" : null)}
+        </div>
+      </Card>
+      <Card style={{padding:0}}>
+        <div className="cf-noscrollbar" style={{display:"flex", gap:2, overflowX:"auto", borderBottom:"1px solid var(--border)", padding:"0 10px"}}>
+          {tabsDef.map(([k, l, c])=><button key={k} onClick={()=>setTab(k)} style={{flexShrink:0, padding:"12px 10px", border:"none", background:"none", cursor:"pointer", fontSize:13.5, fontWeight:600,
+            color: T===k? "var(--ink)" : "var(--ink-mute)", borderBottom:"2px solid "+(T===k? "var(--accent)" : "transparent"), marginBottom:-1}}>{l}{c!=null && <span style={{marginLeft:5, fontSize:11.5, color:"var(--ink-mute)", fontWeight:500}}>{c}</span>}</button>)}
+        </div>
+        <div style={{padding:"16px 18px"}}>
+          {T==="checklist" && <LoyChecklist tasks={tasks} admin={admin} data={data} tick={tick} toast={toast}/>}
+          {T==="plan" && <LoyPlan key={plan.updatedAt} plan={plan} admin={admin} savePlan={savePlan} toast={toast}/>}
+          {T==="members" && admin && <LoyMembers toast={toast} onChange={loadStats}/>}
+          {T==="numbers" && <LoyNumbers plan={plan} months={allMonths} manual={months} linkMonths={linkMonths} admin={admin} data={data} toast={toast}/>}
+          {T==="links" && <LoyLinks plan={plan} links={links} posts={posts} admin={admin} reload={loadLinks} toast={toast}/>}
+          {T==="codes" && admin && <LoyCodes plan={plan}/>}
+          {T==="devices" && admin && <LoyDevices plan={plan} toast={toast} onChange={loadStats}/>}
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+function LoyRules(){
+  return <div style={{borderRadius:10, background:"var(--surface-2)", padding:"12px 14px"}}>
+    <div style={{...loyHead, marginBottom:6}}>Rules we always follow</div>
+    <ul style={{margin:0, paddingLeft:18, fontSize:13, lineHeight:1.55, color:"var(--ink-soft)"}}>{LOY_RULES.map(r=><li key={r}>{r}</li>)}</ul>
+  </div>;
+}
+
+function LoyHeader({plan, admin, savePlan, toast}){
+  const [edit, setEdit] = useState(false);
+  const [f, setF] = useState(plan);
+  const [busy, setBusy] = useState(false);
+  useEffect(()=>{ if(!edit) setF(plan); }, [plan, edit]);
+  const st = LOY_STATUS[plan.status] || LOY_STATUS.planning;
+  const br = plan.branches || [];
+  async function save(){
+    setBusy(true);
+    try{ await savePlan({name:(f.name||"").trim() || plan.name, status:f.status, route:f.route, launch:f.launch||"", branches:f.branches||[], owner:f.owner||""}); setEdit(false); toast("Saved"); }
+    catch(e){ toast(e.message, "danger"); }
+    setBusy(false);
+  }
+  return (
+    <Card style={{padding:0, overflow:"hidden"}}>
+      <div style={{padding:"16px 18px", display:"flex", gap:14, alignItems:"flex-start", flexWrap:"wrap"}}>
+        <div style={{width:44, height:44, borderRadius:10, background:"var(--cyan-soft)", color:"var(--cyan)", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0}}><Icon name="gift" size={22}/></div>
+        <div style={{flex:"1 1 240px", minWidth:0}}>
+          <div style={{fontSize:11.5, color:"var(--ink-mute)", fontWeight:600, textTransform:"uppercase", letterSpacing:".03em"}}>Loyalty programme</div>
+          <h2 style={{margin:"1px 0 6px", fontSize:21, fontWeight:700, lineHeight:1.2}}>{plan.name}</h2>
+          <div style={{display:"flex", gap:6, alignItems:"center", flexWrap:"wrap"}}>
+            <span style={{fontSize:11, fontWeight:700, padding:"2px 8px", borderRadius:99, background:st[2], color:st[1]}}>{st[0]}</span>
+            <span style={{fontSize:11, fontWeight:700, padding:"2px 8px", borderRadius:99, background:"var(--surface-2)", color:"var(--ink-soft)"}}>{LOY_ROUTES[plan.route] || LOY_ROUTES.undecided}</span>
+          </div>
+        </div>
+        {admin && <Button size="sm" icon={edit? undefined : "edit"} onClick={()=>setEdit(e=>!e)}>{edit? "Cancel" : "Edit details"}</Button>}
+      </div>
+      <div style={{display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(150px, 1fr))", borderTop:"1px solid var(--border)", background:"var(--surface-2)"}}>
+        {[["Runs on", LOY_ROUTES[plan.route] || LOY_ROUTES.undecided], ["Branches", br.length===3 ? "All three" : br.join(", ") || "—"], ["Launch", plan.launch? fmtDay(plan.launch)+" "+plan.launch.slice(0,4) : "Not set"], ["Owner", loyWho(plan.owner) || "—"]].map(([l,v])=>
+          <div key={l} style={{padding:"9px 18px"}}><div style={{fontSize:11, color:"var(--ink-mute)", fontWeight:600}}>{l}</div><div style={{fontSize:13, fontWeight:600}}>{v}</div></div>)}
+      </div>
+      {edit && admin && <div style={{padding:"14px 18px", borderTop:"1px solid var(--border)"}}>
+        <Field label="Name" style={{marginBottom:10}}><input value={f.name||""} onChange={e=>setF({...f, name:e.target.value})} style={{...campInput, fontWeight:600}}/></Field>
+        <div style={{display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(160px, 1fr))", gap:10}}>
+          <Field label="Status"><Select value={f.status||"planning"} onChange={v=>setF({...f, status:v})} options={Object.entries(LOY_STATUS).map(([k,s])=>({value:k, label:s[0]}))}/></Field>
+          <Field label="Runs on"><Select value={f.route||"undecided"} onChange={v=>setF({...f, route:v})} options={Object.entries(LOY_ROUTES).map(([k,l])=>({value:k, label:l}))}/></Field>
+          <Field label="Launch date"><input type="date" value={f.launch||""} onChange={e=>setF({...f, launch:e.target.value})} style={campInput}/></Field>
+          <Field label="Owner"><Select value={f.owner||""} onChange={v=>setF({...f, owner:v})} placeholder="Nobody yet" options={loyOwners()}/></Field>
+          <Field label="Branches"><div style={{display:"flex", gap:10, flexWrap:"wrap", paddingTop:6}}>{CAMP_BRANCHES.map(b=><label key={b} style={{display:"flex", gap:4, alignItems:"center", fontSize:12.5, fontWeight:500}}>
+            <input type="checkbox" checked={(f.branches||[]).includes(b)} onChange={e=>setF({...f, branches: e.target.checked ? [...(f.branches||[]), b] : (f.branches||[]).filter(x=>x!==b)})}/>{b}</label>)}</div></Field>
+        </div>
+        <div style={{display:"flex", justifyContent:"flex-end", gap:8, marginTop:12}}><Button size="sm" variant="primary" icon="check" disabled={busy} onClick={save}>{busy? "Saving…" : "Save"}</Button></div>
+      </div>}
+    </Card>
+  );
+}
+
+function LoyChecklist({tasks, admin, data, tick, toast}){
+  const [adding, setAdding] = useState({group:LOY_GROUPS[0], title:""});
+  const today = isoDay(new Date());
+  const groups = [...LOY_GROUPS, ...[...new Set(tasks.map(t=>t.group||"Other"))].filter(g=>!LOY_GROUPS.includes(g))];
+  const done = tasks.filter(t=>t.done).length;
+  const owners = loyOwners();
+  async function upd(t, patch){ try{ await data.save({...t, ...patch}); }catch(e){ toast(e.message, "danger"); } }
+  async function del(t){ try{ await data.del(t.id); }catch(e){ toast(e.message, "danger"); } }
+  async function add(){
+    const title = adding.title.trim(); if(!title) return;
+    const order = Math.max(0, ...tasks.map(t=>t.order||0)) + 1;
+    try{ await data.save({kind:"loyalty_task", id:"lt_"+Date.now().toString(36), group:adding.group, title, owner:"", due:"", done:false, order}); setAdding({...adding, title:""}); }
+    catch(e){ toast(e.message, "danger"); }
+  }
+  return (
+    <div>
+      <div style={{display:"flex", alignItems:"center", gap:10, marginBottom:4}}>
+        <div style={{flex:1, height:6, borderRadius:99, background:"var(--surface-2)", overflow:"hidden"}}><div style={{width:(tasks.length? done/tasks.length*100 : 0)+"%", height:"100%", background:"var(--green)", transition:"width .2s"}}/></div>
+        <span style={{fontSize:12.5, fontWeight:600, whiteSpace:"nowrap"}}>{done} of {tasks.length} done</span>
+      </div>
+      {groups.map(g=>{ const ts = tasks.filter(t=>(t.group||"Other")===g); if(!ts.length) return null;
+        return <div key={g} style={{marginTop:16}}>
+          <div style={{...loyHead, marginBottom:2}}>{g}</div>
+          {ts.map(t=><LoyTaskRow key={t.id} t={t} admin={admin} owners={owners} today={today} tick={tick} upd={upd} del={del}/>)}
+        </div>; })}
+      {!tasks.length && <EmptyState icon="check" title="No checklist yet" subtitle={admin? "Add the first task below." : "An admin can add tasks."}/>}
+      {admin && <div style={{display:"flex", gap:8, marginTop:18, paddingTop:14, borderTop:"1px solid var(--border)", flexWrap:"wrap", alignItems:"center"}}>
+        <Select value={adding.group} onChange={v=>setAdding({...adding, group:v})} options={LOY_GROUPS.map(g=>({value:g, label:g}))} style={{width:160}}/>
+        <input value={adding.title} onChange={e=>setAdding({...adding, title:e.target.value})} onKeyDown={e=>{ if(e.key==="Enter") add(); }} placeholder="New task" style={{...campInput, flex:"1 1 220px", width:"auto"}}/>
+        <Button size="sm" icon="plus" disabled={!adding.title.trim()} onClick={add}>Add</Button>
+      </div>}
+    </div>
+  );
+}
+function LoyTaskRow({t, admin, owners, today, tick, upd, del}){
+  const [title, setTitle] = useState(t.title);
+  const ta = useRef(null);
+  useEffect(()=>{ setTitle(t.title); }, [t.title]);
+  // The name box grows with the text, so long task names wrap instead of being cut off (phones especially).
+  useEffect(()=>{ const el = ta.current; if(el){ el.style.height = "auto"; el.style.height = el.scrollHeight+"px"; } }, [title]);
+  const over = !t.done && t.due && t.due < today;
+  const struck = {textDecoration: t.done? "line-through" : "none", color: t.done? "var(--ink-mute)" : "var(--ink)"};
+  return (
+    <div style={{display:"flex", gap:10, alignItems:"flex-start", padding:"8px 0", borderTop:"1px solid var(--border)"}}>
+      <input type="checkbox" checked={!!t.done} onChange={e=>tick(t, e.target.checked)} aria-label={"Done: "+t.title} style={{width:18, height:18, accentColor:"var(--green)", cursor:"pointer", flexShrink:0, margin:"5px 0 0"}}/>
+      <div style={{flex:1, minWidth:0, display:"flex", gap:"4px 10px", alignItems:"center", flexWrap:"wrap"}}>
+        {admin ? <textarea ref={ta} rows={1} value={title} onChange={e=>setTitle(e.target.value.replace(/\n/g, " "))} onBlur={()=>{ const v = title.trim(); if(v && v!==t.title) upd(t, {title:v}); else setTitle(t.title); }}
+            aria-label="Task" style={{...campInput, flex:"1 1 300px", width:"auto", border:"1px solid transparent", background:"transparent", padding:"3px 4px", margin:"0 -4px", fontSize:13.5, lineHeight:1.4, resize:"none", overflow:"hidden", ...struck}}/>
+          : <span style={{flex:"1 1 300px", fontSize:13.5, lineHeight:1.4, padding:"3px 0", ...struck}}>{t.title}</span>}
+        <div style={{display:"flex", gap:6, alignItems:"center", marginLeft:"auto"}}>
+          {t.done ? <span style={{fontSize:12, color:"var(--green)", fontWeight:600, whiteSpace:"nowrap"}}>✓ {loyWho(t.doneBy) || "Done"}{t.doneAt? " · "+fmtDay(t.doneAt.slice(0,10)) : ""}</span> : <>
+            {admin ? <Select value={t.owner||""} onChange={v=>upd(t, {owner:v})} placeholder="Who?" options={owners} style={{width:108}}/>
+              : t.owner ? <span style={{fontSize:12, fontWeight:600, padding:"2px 8px", borderRadius:99, background:"var(--surface-2)", color:"var(--ink-soft)"}}>{loyWho(t.owner)}</span> : null}
+            {admin ? <input type="date" value={t.due||""} onChange={e=>upd(t, {due:e.target.value})} aria-label="Due date" style={{...campInput, width:132, padding:"6px 6px", color: over? "var(--red)" : "var(--ink)"}}/>
+              : t.due ? <span style={{fontSize:12, color: over? "var(--red)" : "var(--ink-mute)", fontWeight: over? 600 : 400, whiteSpace:"nowrap"}}>{over? "Was due " : "Due "}{fmtDay(t.due)}</span> : null}
+          </>}
+          {admin && <ConfirmButton confirmLabel="Delete" onConfirm={()=>del(t)} style={{padding:"4px 7px"}}>✕</ConfirmButton>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function LoyPlan({plan, admin, savePlan, toast}){
+  const [p, setP] = useState(plan);
+  const [dirty, setDirty] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const set = patch=>{ setP(x=>({...x, ...patch})); setDirty(true); };
+  const ro = !admin;
+  const rewards = p.rewards || [];
+  const earn = p.earn || {};
+  const mode = earn.mode || "bill";
+  const setRw = (i, patch)=>set({rewards: rewards.map((r,j)=>j===i? {...r, ...patch} : r)});
+  const setE = patch=>set({earn:{...earn, ...patch}});
+  const kb = {unit:"Koban", value:1, welcome:500, minBill:35, step:1, maxVisit:10, ...(p.koban||{})};
+  const setK = patch=>set({koban:{...kb, ...patch}});
+  const kNum = (v, d) => v==="" || v==null || isNaN(+v) ? d : +v;
+  const bad = [p.finePrint, p.join, p.intro, p.marketing, ...rewards.map(r=>r.name)].map(t=>String(t||"").match(LOY_BANNED)).filter(Boolean).map(m=>m[0].toLowerCase());
+  async function save(){
+    setBusy(true);
+    try{
+      const rw = rewards.filter(r=>(r.name||"").trim()).map(r=>{ const type = loyRwType(r); return {id:loyRwId(r), type, name:r.name.trim(), points: type==="points"? Math.max(1, Math.round(+r.points||100)) : "", cost:r.cost==null? "" : r.cost}; });
+      const e = {mode, rate: Math.max(0.1, +earn.rate||1), visitPoints: Math.max(1, Math.round(+earn.visitPoints||10)), minSpend: earn.minSpend||"", expiry: earn.expiry===""||earn.expiry==null? 12 : Math.max(0, Math.round(+earn.expiry))};
+      const k = {unit:String(kb.unit||"").trim() || "Koban", value:Math.max(0.01, kNum(kb.value, 1)), welcome:Math.max(0, Math.round(kNum(kb.welcome, 500))),
+        minBill:Math.max(0, kNum(kb.minBill, 35)), step:Math.max(0.01, kNum(kb.step, 1)), maxVisit:Math.max(0, kNum(kb.maxVisit, 10))};
+      await savePlan({join:p.join||"", intro:p.intro||"", earn:e, koban:k, rewards:rw, finePrint:p.finePrint||"", marketing:p.marketing||"", privacy:p.privacy||"", consent:p.consent||"", terms:p.terms||""}); setDirty(false); toast("Plan saved"); }
+    catch(e){ toast(e.message, "danger"); }
+    setBusy(false);
+  }
+  const head = (text, right, first) => <div style={{display:"flex", alignItems:"center", gap:8, margin: first? "0 0 6px" : "20px 0 6px"}}><div style={{...loyHead, flex:1}}>{text}</div>{right}</div>;
+  const copyBtn = (text, what) => text ? <Button size="sm" variant="ghost" onClick={()=>loyCopy(text, what, toast)}>Copy</Button> : null;
+  const area = (key, rows, placeholder) => ro ? <div style={{fontSize:13.5, lineHeight:1.55, whiteSpace:"pre-wrap", color: p[key]? "var(--ink)" : "var(--ink-mute)"}}>{p[key] || "Not written yet"}</div>
+    : <textarea value={p[key]||""} onChange={e=>set({[key]:e.target.value})} rows={rows} placeholder={placeholder} style={{...campInput, resize:"vertical", lineHeight:1.5}}/>;
+  return (
+    <div>
+      {head("How guests join", null, true)}
+      {area("join", 2, "QR code on the table, link in the Instagram bio…")}
+
+      {head("Earning")}
+      {ro ? <div style={{fontSize:13.5}}>{loyEarnText(earn)}{earn.minSpend? " · bills of £"+earn.minSpend+" or more" : ""}{earn.mode? " · added by staff once per guest per day" : ""}{earn.mode && +earn.expiry!==0? " · expire after "+(earn.expiry||12)+" months without a visit" : ""}</div>
+        : <><div style={{display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(150px, 1fr))", gap:10}}>
+          <Field label="Points for"><Select value={mode} onChange={v=>setE({mode:v})} options={[{value:"bill", label:"Each £1 spent"}, {value:"visit", label:"Each visit"}]}/></Field>
+          {mode==="bill" ? <Field label="Points per £1"><input type="number" min="0.1" step="0.1" value={earn.rate==null? 1 : earn.rate} onChange={e=>setE({rate:e.target.value})} style={campInput}/></Field>
+            : <Field label="Points per visit"><input type="number" min="1" step="1" value={earn.visitPoints==null? 10 : earn.visitPoints} onChange={e=>setE({visitPoints:e.target.value})} style={campInput}/></Field>}
+          <Field label="Minimum bill £"><input type="number" min="0" value={earn.minSpend||""} onChange={e=>setE({minSpend:e.target.value})} placeholder="None" style={campInput}/></Field>
+          <Field label="Expire after (months)"><input type="number" min="0" step="1" value={earn.expiry==null? 12 : earn.expiry} onChange={e=>setE({expiry:e.target.value})} aria-label="Points expire after this many months without a visit (0 = never)" style={campInput}/></Field>
+        </div>
+        <div style={{fontSize:11.5, color:"var(--ink-mute)", marginTop:4}}>Staff type the food and drink total and the points are worked out for them. Points are added once per guest per day. Expiry counts months without a visit (0 = never).</div></>}
+
+      {head("Spending "+(kb.unit||"Koban"))}
+      {ro ? <div style={{fontSize:13.5}}>{kb.unit} are worth {kb.value}p each · {kb.welcome} welcome {kb.unit} · on bills of £{kb.minBill}+ · £{kb.step} steps · up to £{kb.maxVisit} a visit</div>
+        : <><div style={{display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(150px, 1fr))", gap:10}}>
+          <Field label="Points are called"><input value={kb.unit} onChange={e=>setK({unit:e.target.value})} style={campInput}/></Field>
+          <Field label="Each is worth (pence)"><input type="number" min="0.01" step="0.01" value={kb.value} onChange={e=>setK({value:e.target.value})} style={campInput}/></Field>
+          <Field label="Welcome bonus"><input type="number" min="0" step="1" value={kb.welcome} onChange={e=>setK({welcome:e.target.value})} aria-label="Points on the card when a guest joins" style={campInput}/></Field>
+          <Field label="Smallest bill £"><input type="number" min="0" step="1" value={kb.minBill} onChange={e=>setK({minBill:e.target.value})} aria-label="Food and drink total needed before points can be spent" style={campInput}/></Field>
+          <Field label="In steps of £"><input type="number" min="0.5" step="0.5" value={kb.step} onChange={e=>setK({step:e.target.value})} style={campInput}/></Field>
+          <Field label="Most per visit £"><input type="number" min="0" step="1" value={kb.maxVisit} onChange={e=>setK({maxVisit:e.target.value})} aria-label="Most a guest can take off in one visit (0 = can't spend them as money)" style={campInput}/></Field>
+        </div>
+        <div style={{fontSize:11.5, color:"var(--ink-mute)", marginTop:4}}>Staff type the food and drink total and how much the guest wants off. Each use makes a till code (like KA-7Q4M) and goes into the Campaigns budget. One use per visit. The Club 35 page is worded for 500 welcome, 1 per £1, £35 bills and up to £10 a visit, so change its wording too if you change these.</div></>}
+
+      {head("Rewards", !ro && <Button size="sm" variant="ghost" icon="plus" onClick={()=>set({rewards:[...rewards, {id:"rw_"+Math.random().toString(36).slice(2,8), type:"points", name:"", points:"", cost:""}]})}>Add reward</Button>)}
+      {!rewards.length && <div style={{fontSize:13, color:"var(--ink-mute)"}}>No rewards yet.</div>}
+      {rewards.map((r,i)=>{ const type = loyRwType(r); return <div key={r.id||i} style={{display:"flex", gap:8, alignItems:"center", padding:"6px 0", borderTop: i? "1px solid var(--border)" : "none", flexWrap:"wrap"}}>
+        {ro ? <><b style={{minWidth:120, fontSize:13}}>{type==="points"? (Math.round(+r.points||100))+" points" : LOY_RW_TYPES[type]}</b><span style={{flex:1, fontSize:13.5}}>{r.name}</span>{r.cost!=="" && r.cost!=null && <span style={{fontSize:12.5, color:"var(--ink-mute)"}}>costs us £{r.cost}</span>}</> : <>
+          <div style={{flex:"0 1 150px", minWidth:130}}><Select value={type} onChange={v=>setRw(i, {type:v})} options={Object.entries(LOY_RW_TYPES).map(([k,l])=>({value:k, label:l}))}/></div>
+          {type==="points" && <input type="number" min="1" step="1" value={r.points==null? "" : r.points} onChange={e=>setRw(i, {points:e.target.value})} placeholder="Points" aria-label="Points needed" style={{...campInput, flex:"0 1 90px", width:"auto", minWidth:0}}/>}
+          <input value={r.name||""} onChange={e=>setRw(i, {name:e.target.value})} placeholder="Reward" aria-label="Reward" style={{...campInput, flex:"1 1 200px", width:"auto", minWidth:0}}/>
+          {type!=="perk" && <input type="number" min="0" step="0.5" value={r.cost==null? "" : r.cost} onChange={e=>setRw(i, {cost:e.target.value})} placeholder="Costs us £" aria-label="What it costs us (£)" style={{...campInput, flex:"0 1 100px", width:"auto", minWidth:0}}/>}
+          <button onClick={()=>set({rewards: rewards.filter((_,j)=>j!==i)})} aria-label="Remove reward" style={{border:"none", background:"none", color:"var(--ink-mute)", cursor:"pointer", fontSize:15}}>✕</button></>}
+      </div>; })}
+      {!ro && <div style={{fontSize:11.5, color:"var(--ink-mute)", marginTop:4}}>Extra treats on top of {kb.unit}. Birthday month: once a year. Each use makes a till code, counts as the visit's one use, and “Costs us” goes into the Campaigns budget.</div>}
+
+      {head("Fine print for posts", copyBtn(p.finePrint, "Fine print"))}
+      {area("finePrint", 2, "Members only. One reward per visit…")}
+      <div style={{fontSize:11.5, color:"var(--ink-mute)", marginTop:4}}>Last line of captions · small text at the bottom of designs.</div>
+
+      {head("Club 35 page", <a href="/club" target="_blank" rel="noopener noreferrer" style={{fontSize:12.5, fontWeight:600, color:"var(--accent)"}}>Open ↗</a>)}
+      <Field label="Offers box (always left unticked)" style={{marginBottom:8}}>{ro ? <div style={{fontSize:13.5}}>{p.marketing || "—"}</div>
+        : <input value={p.marketing||""} onChange={e=>set({marketing:e.target.value})} placeholder="Optional: email me Club 35 offers and news. I can switch these off any time." style={campInput}/>}</Field>
+      <Field label="Privacy policy (optional)">{area("privacy", 3, "Leave empty to show the short privacy summary from the Club 35 design.")}</Field>
+
+      {head("Terms", copyBtn(p.terms, "Terms"))}
+      {area("terms", 8, "Leave empty to show the draft terms from the Club 35 design. Paste the final terms here once they're checked.")}
+      <div style={{fontSize:11.5, color:"var(--amber)", marginTop:4}}>Whatever is here shows on the Club 35 page's Terms. Get the terms checked before launch.</div>
+
+      {bad.length>0 && <div style={{fontSize:12.5, color:"var(--amber)", background:"var(--amber-soft)", borderRadius:8, padding:"7px 10px", marginTop:14}}>Words our brand avoids: {[...new Set(bad)].join(", ")}</div>}
+      <div style={{marginTop:18}}><LoyRules/></div>
+
+      {!ro && dirty && <div style={{position:"sticky", bottom:10, display:"flex", justifyContent:"flex-end", gap:8, marginTop:14, padding:10, borderRadius:12, background:"var(--surface)", boxShadow:"var(--shadow-md, 0 4px 18px rgba(0,0,0,.12))", border:"1px solid var(--border)"}}>
+        <Button size="sm" variant="ghost" onClick={()=>{ setP(plan); setDirty(false); }}>Undo changes</Button>
+        <Button size="sm" variant="primary" icon="check" disabled={busy} onClick={save}>{busy? "Saving…" : "Save plan"}</Button>
+      </div>}
+    </div>
+  );
+}
+
+function LoyNumbers({plan, months, manual, linkMonths, admin, data, toast}){
+  const [edit, setEdit] = useState(null);
+  const taps = Object.fromEntries((linkMonths||[]).map(m=>[m.month, m.clicks]));
+  const asc = [...months].reverse().slice(-12);
+  const maxNew = Math.max(1, ...asc.map(m=>loyTotals(m).newMembers));
+  const latest = months[0], prev = months[1];
+  const from = plan.route==="wallet" ? "the stamp-card app" : plan.route==="sevenrooms" ? "SevenRooms" : "SevenRooms or the stamp-card app";
+  const studio = plan.route==="studio";
+  const nextMonth = months.some(m=>m.month===prevMonth()) ? new Date().toISOString().slice(0,7) : prevMonth();
+  const n = v => Math.round(+v||0).toLocaleString("en-GB");
+  // Branch check: a sudden jump in visits, or a branch giving far more rewards per visit than the rest, is worth a look.
+  const check = (()=>{
+    if(!latest) return [];
+    const rows = Object.entries(latest.branches||{}).filter(([k])=>k!=="All");
+    const tot = loyTotals(latest), rate = tot.visits ? tot.rewards/tot.visits : 0;
+    return rows.filter(([, v])=>(+v.visits||0) || (+v.rewards||0)).map(([b, v])=>{
+      const vis = +v.visits||0, rw = +v.rewards||0, pv = prev && prev.branches && prev.branches[b] ? +prev.branches[b].visits||0 : 0;
+      const r = vis ? rw/vis : 0;
+      const flag = pv>=10 && vis > 2*pv ? "Visits more than doubled since "+monthLabel(prev.month) : rate>0 && rw>=5 && r > 1.5*rate ? "More rewards per visit than the other branches" : "";
+      return {b, vis, rw, per: vis? (r*100).toFixed(1) : "—", flag};
+    });
+  })();
+  const th = {padding:"6px 6px", fontWeight:700, fontSize:11.5, color:"var(--ink-mute)", textAlign:"right", whiteSpace:"nowrap"};
+  const td = {padding:"8px 6px", textAlign:"right", whiteSpace:"nowrap"};
+  return (
+    <div>
+      <div style={{display:"flex", gap:10, alignItems:"center", marginBottom:14, flexWrap:"wrap"}}>
+        <div style={{fontSize:12.5, color:"var(--ink-mute)", flex:"1 1 260px"}}>{studio ? "Live from the points card — updates as staff add points. Visits = times points were added. Reward costs go into the Campaigns budget by themselves." : "Monthly totals from "+from+". Type them in or upload the export — AI reads it, you check."}</div>
+        {admin && <Button size="sm" variant={studio? "ghost" : "primary"} icon="plus" onClick={()=>setEdit({month:nextMonth})}>{studio? "Add an older month" : "Add a month"}</Button>}
+      </div>
+      {!months.length ? <EmptyState icon="analytics" title="No numbers yet" subtitle={studio ? "Numbers appear here as soon as guests join and staff add points." : "Each month, add new members, visits and rewards from "+from+". Reward costs go into the Campaigns budget too."}/> : <>
+        <div style={{...loyHead, marginBottom:4}}>New members each month</div>
+        <div style={{display:"flex", alignItems:"flex-end", gap:6, height:104, borderBottom:"1px solid var(--border)"}}>
+          {asc.map(m=>{ const t = loyTotals(m); return <div key={m.month} title={monthLabel(m.month, true)+": "+n(t.newMembers)+" new members"} style={{flex:1, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"flex-end", gap:3, minWidth:0, height:"100%"}}>
+            <span style={{fontSize:11, fontWeight:600}}>{t.newMembers? n(t.newMembers) : ""}</span>
+            <span style={{width:"min(30px, 70%)", height:Math.max(2, t.newMembers/maxNew*72), background: m===latest? "var(--viz-1, var(--accent))" : "var(--viz-prev, var(--border))", borderRadius:"4px 4px 0 0"}}/>
+          </div>; })}
+        </div>
+        <div style={{display:"flex", gap:6, marginTop:4}}>{asc.map(m=><span key={m.month} style={{flex:1, textAlign:"center", fontSize:10.5, color:"var(--ink-mute)", minWidth:0, overflow:"hidden"}}>{monthLabel(m.month)}</span>)}</div>
+
+        <div style={{overflowX:"auto", marginTop:18}}>
+          <table style={{width:"100%", borderCollapse:"collapse", fontSize:13, minWidth:560}}>
+            <thead><tr style={{borderBottom:"1px solid var(--border)"}}><th style={{...th, textAlign:"left"}}>Month</th>{LOY_FIELDS.map(([k,l])=><th key={k} style={th}>{l}</th>)}<th style={th}>Join taps</th></tr></thead>
+            <tbody>{months.map(m=>{ const t = loyTotals(m); return (
+              <tr key={m.id} onClick={()=>admin && !m.live && setEdit(m)} style={{borderTop:"1px solid var(--border)", cursor: admin && !m.live? "pointer" : "default"}} title={m.live? "Live from the points card" : admin? "Edit "+monthLabel(m.month, true) : undefined}>
+                <td style={{...td, textAlign:"left", fontWeight:700}}>{monthLabel(m.month, true)}{m.live && <span style={{marginLeft:6, fontSize:10.5, fontWeight:700, padding:"1px 6px", borderRadius:99, background:"var(--green-soft)", color:"var(--green)"}}>Live</span>}{m.fileUrl && <span title="Has the original file" style={{marginLeft:6, color:"var(--ink-mute)", fontWeight:400}}>📎</span>}</td>
+                {LOY_FIELDS.map(([k])=><td key={k} style={td}>{k==="cost" ? money(t.cost) : n(t[k])}</td>)}
+                <td style={td}>{taps[m.month]!=null ? n(taps[m.month]) : "—"}</td>
+              </tr>); })}</tbody>
+          </table>
+        </div>
+
+        {check.length>0 && <div style={{marginTop:20}}>
+          <div style={{...loyHead, marginBottom:4}}>Branch check · {monthLabel(latest.month, true)}</div>
+          {check.map(c=><div key={c.b} style={{display:"flex", gap:12, alignItems:"center", padding:"8px 0", borderTop:"1px solid var(--border)", fontSize:13, flexWrap:"wrap"}}>
+            <b style={{minWidth:90}}>{c.b}</b>
+            <span style={{color:"var(--ink-soft)"}}>{n(c.vis)} {c.vis===1? "visit" : "visits"} · {n(c.rw)} {c.rw===1? "reward" : "rewards"} · {c.per} per 100 visits</span>
+            <span style={{flex:1}}/>
+            {c.flag ? <span style={{fontSize:12, fontWeight:600, padding:"2px 8px", borderRadius:99, background:"var(--amber-soft)", color:"var(--amber)"}}>Check: {c.flag}</span>
+              : <span style={{fontSize:12, color:"var(--ink-mute)"}}>Looks normal</span>}
+          </div>)}
+          <div style={{fontSize:11.5, color:"var(--ink-mute)", marginTop:6}}>Unusual numbers can mean points added without a real bill — worth a quick word with the branch. Each member's history shows which device added what.</div>
+        </div>}
+      </>}
+      {edit && <LoyMonthModal init={edit} plan={plan} months={manual || months} data={data} toast={toast} onClose={()=>setEdit(null)}/>}
+    </div>
+  );
+}
+
+function LoyMonthModal({init, plan, months, data, toast, onClose}){
+  const isNew = !init.id;
+  const [month, setMonth] = useState(init.month || prevMonth());
+  const [b, setB] = useState(()=>{ const o = {}; [...new Set([...(plan.branches && plan.branches.length ? plan.branches : CAMP_BRANCHES), ...Object.keys(init.branches||{})])].forEach(k=>{ o[k] = {...((init.branches||{})[k]||{})}; }); return o; });
+  const [file, setFile] = useState(null);
+  const [note, setNote] = useState(init.notes || "");
+  const [busy, setBusy] = useState("");
+  const clash = months.some(m=>m.month===month && m.id!==init.id);
+  const totals = loyTotals({branches:b});
+  async function read(f){
+    setFile(f); if(!f) return;
+    setBusy("Opening the file…");
+    try{
+      const text = await reportFileText(f);
+      setBusy("AI is reading the numbers…");
+      const r = await fetch("/api/camp/read-report", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({source:"loyalty", month, fileName:f.name, text})});
+      const d = await r.json().catch(()=>({})); if(!r.ok) throw new Error(d.error || "Couldn't read that file");
+      const s = d.summary || {};
+      if(/^\d{4}-\d{2}$/.test(s.month||"")) setMonth(s.month);
+      setB(cur=>{ const next = {...cur};
+        (s.branches||[]).forEach(x=>{ const name = String(x.name||"").trim();
+          const key = Object.keys(next).find(k=>k.toLowerCase()===name.toLowerCase()) || (!name || /^(all|total)/i.test(name) ? "All" : name);
+          next[key] = {...(next[key]||{}), ...Object.fromEntries(LOY_FIELDS.map(([fk])=>[fk, x[fk]]).filter(([,v])=>v!=null && v!==""))}; });
+        return next; });
+      if(s.notes) setNote(nt=>nt || String(s.notes));
+      toast("Numbers filled in — check them against the file");
+    }catch(e){ toast(e.message, "danger"); }
+    setBusy("");
+  }
+  async function save(){
+    setBusy("Saving…");
+    try{
+      let fileName = init.fileName || "", fileUrl = init.fileUrl || "";
+      if(file){ const up = await uploadMediaFile(file); fileName = file.name; fileUrl = up.url; }
+      const clean = {};
+      Object.entries(b).forEach(([k,v])=>{ const row = {}; LOY_FIELDS.forEach(([fk])=>{ if(v[fk]!==undefined && v[fk]!==null && v[fk]!=="") row[fk] = +v[fk]; }); if(Object.keys(row).length) clean[k] = row; });
+      const doc = {kind:"loyalty_month", id:"lm_"+month, month, branches:clean, notes:note.trim(), fileName, fileUrl};
+      if(!isNew && init.id!==doc.id) await data.del(init.id);
+      await data.save(doc);
+      // Reward cost goes into Campaigns → Budget as a cost on the loyalty campaign (one per month).
+      const have = id => (data.rawDocs||[]).some(d=>d.id===id);
+      const cost = loyTotals(doc).cost, costId = "cost_loyalty_"+month;
+      if(cost>0) await data.save({kind:"cost", id:costId, date:month+"-28", campaignId:LOYALTY_CAMP_ID, category:"Food", supplier:"Loyalty rewards", note:"Rewards given out in "+monthLabel(month, true), amount:Math.round(cost*100)/100, seasonId:"", auto:"loyalty"});
+      else if(have(costId)) await data.del(costId);
+      if(!isNew && init.month!==month && have("cost_loyalty_"+init.month)) await data.del("cost_loyalty_"+init.month);
+      toast(monthLabel(month, true)+" saved"); onClose();
+    }catch(e){ toast(e.message, "danger"); setBusy(""); }
+  }
+  async function remove(){
+    setBusy("Deleting…");
+    try{ await data.del(init.id); if((data.rawDocs||[]).some(d=>d.id==="cost_loyalty_"+init.month)) await data.del("cost_loyalty_"+init.month); toast(monthLabel(init.month, true)+" deleted"); onClose(); }
+    catch(e){ toast(e.message, "danger"); setBusy(""); }
+  }
+  const cell = {...campInput, padding:"6px 7px", textAlign:"right", minWidth:70};
+  return <Modal open onClose={onClose} width={720}><div style={{padding:20}}>
+    <h3 style={{margin:"0 0 14px", fontSize:17}}>{isNew? "Add a month" : monthLabel(init.month, true)}</h3>
+    <div style={{display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(200px, 1fr))", gap:10, marginBottom:14}}>
+      <Field label="Month"><input type="month" value={month} onChange={e=>setMonth(e.target.value)} style={campInput}/></Field>
+      <Field label="Fill in from a file (optional)"><input type="file" accept=".csv,.tsv,.txt,.xlsx,.xls,.xlsm,.pdf" onChange={e=>read(e.target.files[0]||null)} disabled={!!busy} style={{fontSize:12.5, paddingTop:6}}/></Field>
+    </div>
+    {clash && <div style={{fontSize:12, color:"var(--amber)", marginBottom:8}}>There are already numbers for {monthLabel(month, true)} — saving replaces them.</div>}
+    {busy && busy!=="Saving…" && busy!=="Deleting…" && <div style={{fontSize:13, color:"var(--ink-soft)", marginBottom:8}}>⏳ {busy}</div>}
+    <div style={{overflowX:"auto"}}>
+      <table style={{width:"100%", borderCollapse:"collapse", fontSize:12.5, minWidth:560}}>
+        <thead><tr style={{color:"var(--ink-mute)"}}><th style={{textAlign:"left", padding:4}}>Branch</th>{LOY_FIELDS.map(([k,l])=><th key={k} style={{textAlign:"right", padding:4, whiteSpace:"nowrap"}}>{l}</th>)}</tr></thead>
+        <tbody>
+          {Object.keys(b).map(k=><tr key={k}>
+            <td style={{padding:"3px 4px", fontWeight:600, whiteSpace:"nowrap"}}>{k==="All"? "All branches" : k}</td>
+            {LOY_FIELDS.map(([fk, fl])=><td key={fk} style={{padding:2}}><input type="number" min="0" step={fk==="cost"? "0.01" : "1"} value={b[k][fk]==null? "" : b[k][fk]} aria-label={(k==="All"? "All branches" : k)+" · "+fl}
+              onChange={e=>setB({...b, [k]:{...b[k], [fk]: e.target.value==="" ? null : e.target.value}})} style={cell}/></td>)}
+          </tr>)}
+          <tr style={{borderTop:"1px solid var(--border)"}}><td style={{padding:"6px 4px", fontWeight:700}}>Total</td>{LOY_FIELDS.map(([fk])=><td key={fk} style={{padding:"6px 9px", textAlign:"right", fontWeight:700}}>{fk==="cost"? money(totals[fk]) : Math.round(totals[fk]).toLocaleString("en-GB")}</td>)}</tr>
+        </tbody>
+      </table>
+    </div>
+    {!b.All && <button onClick={()=>setB({...b, All:{}})} style={{marginTop:6, border:"none", background:"none", padding:0, color:"var(--accent)", fontSize:12.5, fontWeight:600, cursor:"pointer"}}>+ Numbers aren't split by branch</button>}
+    <Field label="Notes (optional)" style={{marginTop:12}}><input value={note} onChange={e=>setNote(e.target.value)} style={campInput}/></Field>
+    <div style={{display:"flex", gap:8, marginTop:16, alignItems:"center", flexWrap:"wrap"}}>
+      {!isNew && <ConfirmButton confirmLabel="Yes, delete" disabled={!!busy} onConfirm={remove}>Delete</ConfirmButton>}
+      {init.fileUrl && <a href={init.fileUrl} target="_blank" rel="noopener noreferrer" style={{fontSize:12.5, color:"var(--accent)", fontWeight:600}}>Original file ↗</a>}
+      <span style={{flex:1}}/>
+      <Button onClick={onClose}>Cancel</Button>
+      <Button variant="primary" icon="check" disabled={!!busy || !/^\d{4}-\d{2}$/.test(month)} onClick={save}>{busy==="Saving…"? "Saving…" : "Save"}</Button>
+    </div>
+  </div></Modal>;
+}
+
+function LoyMembers({toast, onChange}){
+  const [q, setQ] = useState("");
+  const [res, setRes] = useState(null);
+  const [open, setOpen] = useState(null);
+  const load = useCallback(qq=>{ loyApi("members?q="+encodeURIComponent(qq||"")).then(setRes).catch(e=>setRes({total:0, members:[], err:e.message})); }, []);
+  useEffect(()=>{ const t = setTimeout(()=>load(q), q? 300 : 0); return ()=>clearTimeout(t); }, [q]);
+  const ms = (res && res.members) || [];
+  const n = v => Math.round(+v||0).toLocaleString("en-GB");
+  const th = {padding:"6px 6px", fontWeight:700, fontSize:11.5, color:"var(--ink-mute)", textAlign:"left", whiteSpace:"nowrap"};
+  const td = {padding:"9px 6px", whiteSpace:"nowrap"};
+  return (
+    <div>
+      <div style={{display:"flex", gap:10, alignItems:"center", flexWrap:"wrap", marginBottom:8}}>
+        <input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search name, mobile, email or member code" aria-label="Search members" style={{...campInput, flex:"1 1 240px", width:"auto"}}/>
+        <a href="/api/loyalty/export" style={{fontSize:12.5, fontWeight:600, color:"var(--accent)", display:"flex", alignItems:"center", gap:4}}><Icon name="download" size={14}/>Offers list (CSV)</a>
+      </div>
+      <div style={{fontSize:12, color:"var(--ink-mute)", marginBottom:8}}>{!res ? "Loading…" : q ? ms.length+" found" : n(res.total)+" members"+(res.total>ms.length? " · newest "+ms.length+" shown — search to find others" : "")} · Only admins see this tab. The offers list has guests who ticked the box.</div>
+      {res && res.err && <div style={{padding:"9px 12px", borderRadius:10, background:"var(--red-soft)", color:"var(--red)", fontSize:13}}>{res.err}</div>}
+      {res && !res.err && !ms.length && <EmptyState icon="team" title={q? "No one found" : "No members yet"} subtitle={q? "Try the last digits of their mobile." : "Guests join on the join page — set the status to Testing, then share a join link or the table QR."}/>}
+      {ms.length>0 && <div style={{overflowX:"auto"}}><table style={{width:"100%", borderCollapse:"collapse", fontSize:13, minWidth:640}}>
+        <thead><tr style={{borderBottom:"1px solid var(--border)"}}>{["Name","Mobile","Code","Points","Visits","Last visit","Joined","Offers"].map(h=><th key={h} style={{...th, textAlign: h==="Points"||h==="Visits"? "right" : "left"}}>{h}</th>)}</tr></thead>
+        <tbody>{ms.map(m=><tr key={m.id} onClick={()=>setOpen(m.id)} style={{borderTop:"1px solid var(--border)", cursor:"pointer"}} title={"Open "+m.firstName}>
+          <td style={{...td, fontWeight:600}}>{m.firstName} {m.lastName}</td><td style={td}>{m.phone}</td><td style={{...td, fontFamily:"ui-monospace, monospace"}}>{m.code}</td>
+          <td style={{...td, textAlign:"right", fontWeight:600}}>{n(m.points)}</td><td style={{...td, textAlign:"right"}}>{n(m.visits)}</td>
+          <td style={td}>{m.lastVisit? fmtDate(m.lastVisit, {day:"numeric", month:"short"}) : "—"}</td>
+          <td style={td}>{fmtDate(m.joined, {day:"numeric", month:"short"})}{m.branch? " · "+m.branch : ""}</td><td style={td}>{m.marketing? "✓" : ""}</td>
+        </tr>)}</tbody></table></div>}
+      {open && <LoyMemberModal id={open} toast={toast} onClose={()=>setOpen(null)} onChange={()=>{ load(q); onChange && onChange(); }}/>}
+    </div>
+  );
+}
+const LOY_KIND = {join:"Joined", earn:"Bill added", redeem:"Used", adjust:"Changed by", expire:"Expired", leave:"Left"};
+function LoyMemberModal({id, toast, onClose, onChange}){
+  const {state} = useApp();
+  const meName = (USERS.find(u=>u.id===state.currentUserId)||{}).name || "";
+  const [d, setD] = useState(null);
+  const [pts, setPts] = useState("");
+  const [why, setWhy] = useState("");
+  const [busy, setBusy] = useState(false);
+  const load = ()=>loyApi("member?id="+encodeURIComponent(id)).then(setD).catch(e=>{ toast(e.message, "danger"); onClose(); });
+  useEffect(()=>{ load(); }, [id]);
+  async function adjust(){
+    setBusy(true);
+    try{ await loyApi("adjust", {id, points:+pts, note:why, by:meName}); toast("Points changed"); setPts(""); setWhy(""); await load(); onChange(); }
+    catch(e){ toast(e.message, "danger"); }
+    setBusy(false);
+  }
+  async function remove(){
+    try{ await loyApi("remove", {id, by:meName}); toast("Removed — their details are deleted"); onChange(); onClose(); }
+    catch(e){ toast(e.message, "danger"); }
+  }
+  const m = d && d.member, n = v => Math.round(+v||0).toLocaleString("en-GB");
+  const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+  return <Modal open onClose={onClose} width={660}><div style={{padding:20}}>
+    {!m ? <Skeleton h={220}/> : <>
+      <div style={{display:"flex", gap:12, alignItems:"flex-start", flexWrap:"wrap"}}>
+        <div style={{flex:"1 1 200px", minWidth:0}}>
+          <div style={{fontSize:11.5, color:"var(--ink-mute)", fontWeight:600, textTransform:"uppercase", letterSpacing:".03em"}}>Member · {m.code}</div>
+          <h2 style={{margin:"2px 0 0", fontSize:21, fontWeight:700}}>{m.firstName} {m.lastName}</h2>
+        </div>
+        <div style={{textAlign:"right"}}><div style={{fontSize:28, fontWeight:700, lineHeight:1}}>{n(m.points)}</div><div style={{fontSize:12, color:"var(--ink-mute)"}}>points · {n(m.earned)} earned in all</div></div>
+      </div>
+      <div style={{display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(170px, 1fr))", gap:"8px 14px", margin:"14px 0", fontSize:13}}>
+        {[["Mobile", m.phone], ["Email", m.email || "—"], ["Offers by email", m.marketing? "Yes — ticked the box" : "No"], ["Birthday", m.birthMonth? (m.birthDay? m.birthDay+" " : "")+MONTHS[m.birthMonth-1] : "—"],
+          ["Joined", fmtDate(m.joined, {day:"numeric", month:"short", year:"numeric"})+(m.branch? " · "+m.branch : " · online")+(m.source? " · "+m.source : "")], ["Visits", n(m.visits)+(m.lastVisit? " · last "+fmtDate(m.lastVisit, {day:"numeric", month:"short"}) : "")]].map(([l,v])=>
+          <div key={l}><div style={{fontSize:11, color:"var(--ink-mute)", fontWeight:600}}>{l}</div><div style={{wordBreak:"break-word"}}>{v}</div></div>)}
+      </div>
+      <div style={{...loyHead, margin:"6px 0 6px"}}>Change points</div>
+      <div style={{display:"flex", gap:8, flexWrap:"wrap"}}>
+        <input type="number" step="1" value={pts} onChange={e=>setPts(e.target.value)} placeholder="+50 or -50" aria-label="Points to add or take off" style={{...campInput, flex:"0 1 120px", width:"auto"}}/>
+        <input value={why} onChange={e=>setWhy(e.target.value)} placeholder="Why — e.g. bill missed on 3 Dec" aria-label="Reason" style={{...campInput, flex:"1 1 220px", width:"auto"}}/>
+        <Button size="sm" variant="primary" disabled={busy || !+pts || !why.trim()} onClick={adjust}>{busy? "Saving…" : "Save"}</Button>
+      </div>
+      <div style={{...loyHead, margin:"18px 0 4px"}}>History</div>
+      <div style={{maxHeight:260, overflowY:"auto"}}>
+        {d.history.map(h=><div key={h.id} style={{display:"flex", gap:10, padding:"7px 0", borderTop:"1px solid var(--border)", fontSize:13, alignItems:"baseline", textDecoration: h.void? "line-through" : "none", color: h.void? "var(--ink-mute)" : "var(--ink)"}}>
+          <span style={{minWidth:104, color:"var(--ink-mute)"}}>{fmtDateTime(h.at)}</span>
+          <span style={{flex:1, minWidth:0}}>{h.kind==="adjust"? "Changed by "+(h.by||"admin") : LOY_KIND[h.kind] || h.kind}{h.reward? " · "+h.reward : ""}{h.code? " · "+h.code : ""}{h.branch? " · "+h.branch : ""}{h.device && h.kind!=="adjust"? " · "+h.device : ""}{h.void? " (undone)" : ""}</span>
+          <b style={{color: h.points>0? "var(--green)" : "var(--ink)"}}>{h.points? (h.points>0? "+" : "−")+n(Math.abs(h.points)) : ""}</b>
+        </div>)}
+      </div>
+      <div style={{display:"flex", gap:8, marginTop:16, alignItems:"center", flexWrap:"wrap"}}>
+        <ConfirmButton confirmLabel="Yes, delete their details" onConfirm={remove}>Remove member</ConfirmButton>
+        <span style={{flex:1}}/>
+        <Button onClick={onClose}>Close</Button>
+      </div>
+    </>}
+  </div></Modal>;
+}
+function LoyCodes({plan}){
+  const [q, setQ] = useState("");
+  const [res, setRes] = useState(null);
+  useEffect(()=>{ const t = setTimeout(()=>{ loyApi("codes?q="+encodeURIComponent(q)).then(setRes).catch(e=>setRes({codes:[], err:e.message})); }, q? 300 : 0); return ()=>clearTimeout(t); }, [q]);
+  const cs = (res && res.codes) || [], unit = (plan.koban||{}).unit || "Koban";
+  const live = cs.filter(c=>!c.undone), total = live.reduce((t,c)=>t+(+c.amount||0), 0);
+  const th = {padding:"6px 6px", fontWeight:700, fontSize:11.5, color:"var(--ink-mute)", textAlign:"left", whiteSpace:"nowrap"};
+  const td = {padding:"8px 6px", whiteSpace:"nowrap"};
+  return (
+    <div>
+      <div style={{display:"flex", gap:10, alignItems:"center", flexWrap:"wrap", marginBottom:8}}>
+        <input value={q} onChange={e=>setQ(e.target.value)} placeholder="Type a till code (KA-7Q4M) or member code" aria-label="Search till codes" style={{...campInput, flex:"1 1 240px", width:"auto", fontFamily:"ui-monospace, monospace"}}/>
+      </div>
+      <div style={{fontSize:12, color:"var(--ink-mute)", marginBottom:8}}>Every time staff take {unit} or a reward off a bill, the staff page makes a code for the till. Check a code here, or compare them with the till's discount report.{res && !res.err && live.length ? " · "+live.length+" shown, £"+total.toFixed(2)+" in all" : ""}</div>
+      {res && res.err && <div style={{padding:"9px 12px", borderRadius:10, background:"var(--red-soft)", color:"var(--red)", fontSize:13}}>{res.err}</div>}
+      {!res ? <Skeleton h={120}/> : !res.err && !cs.length ? <EmptyState icon="search" title={q? "No code found" : "No codes yet"} subtitle={q? "Check the letters — codes look like KA-7Q4M." : "Codes appear here when staff use "+unit+" or a reward on the staff page."}/> :
+      <div style={{overflowX:"auto"}}><table style={{width:"100%", borderCollapse:"collapse", fontSize:13, minWidth:660}}>
+        <thead><tr style={{borderBottom:"1px solid var(--border)"}}>{["Code","When","What","Off","Bill","Member","Branch · device"].map(h=><th key={h} style={{...th, textAlign: h==="Off"||h==="Bill"? "right" : "left"}}>{h}</th>)}</tr></thead>
+        <tbody>{cs.map(c=><tr key={c.id} style={{borderTop:"1px solid var(--border)", color: c.undone? "var(--ink-mute)" : "var(--ink)", textDecoration: c.undone? "line-through" : "none"}}>
+          <td style={{...td, fontFamily:"ui-monospace, monospace", fontWeight:700}}>{c.code || "—"}</td>
+          <td style={td}>{fmtDateTime(c.at)}</td>
+          <td style={td}>{c.what}{c.undone? " (undone)" : ""}</td>
+          <td style={{...td, textAlign:"right", fontWeight:600}}>£{(+c.amount||0).toFixed(2)}</td>
+          <td style={{...td, textAlign:"right"}}>{c.bill!=null? "£"+(c.bill/100).toFixed(2) : "—"}</td>
+          <td style={td}>{c.member}{c.memberCode? " · "+c.memberCode : ""}</td>
+          <td style={td}>{c.branch}{c.device? " · "+c.device : ""}</td>
+        </tr>)}</tbody></table></div>}
+    </div>
+  );
+}
+function LoyDevices({plan, toast, onChange}){
+  const {state} = useApp();
+  const [list, setList] = useState(null);
+  const [form, setForm] = useState(null);
+  const [link, setLink] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const branches = (plan.branches && plan.branches.length) ? plan.branches : CAMP_BRANCHES;
+  const load = ()=>loyApi("devices").then(d=>setList(d.devices)).catch(e=>{ setList([]); toast(e.message, "danger"); });
+  useEffect(()=>{ load(); }, []);
+  async function add(){
+    setBusy(true);
+    try{ const d = await loyApi("devices/add", {...form, by:(USERS.find(u=>u.id===state.currentUserId)||{}).name}); setLink({name:form.name+" · "+form.branch, url:d.link}); setForm(null); load(); onChange && onChange(); }
+    catch(e){ toast(e.message, "danger"); }
+    setBusy(false);
+  }
+  async function relink(dv){ try{ const d = await loyApi("devices/link", {id:dv.id}); setLink({name:dv.name+" · "+dv.branch, url:d.link}); load(); onChange && onChange(); }catch(e){ toast(e.message, "danger"); } }
+  async function off(dv){ try{ await loyApi("devices/off", {id:dv.id}); toast(dv.name+" switched off"); load(); onChange && onChange(); }catch(e){ toast(e.message, "danger"); } }
+  const staffUrl = location.origin+"/staff";
+  return (
+    <div>
+      <div style={{display:"flex", alignItems:"center", gap:10, marginBottom:4, flexWrap:"wrap"}}>
+        <div style={{...loyHead, flex:1}}>Staff phones and iPads</div>
+        {!form && <Button size="sm" variant="primary" icon="plus" onClick={()=>{ setLink(null); setForm({name:"", branch:branches[0]}); }}>Add device</Button>}
+      </div>
+      <div style={{fontSize:12.5, color:"var(--ink-mute)", marginBottom:12, lineHeight:1.5}}>Staff add points on the branch's phone or iPad — no Creator Studio login. Set each device up once with a link from here; switch it off if it's lost.</div>
+      {form && <Card style={{padding:14, marginBottom:12}}>
+        <div style={{display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(200px, 1fr))", gap:10}}>
+          <Field label="Device name"><input value={form.name} onChange={e=>setForm({...form, name:e.target.value})} placeholder="Host stand iPad" style={campInput}/></Field>
+          <Field label="Branch"><Select value={form.branch} onChange={v=>setForm({...form, branch:v})} options={branches.map(b=>({value:b, label:b}))}/></Field>
+        </div>
+        <div style={{display:"flex", gap:8, marginTop:12}}>
+          <Button size="sm" variant="primary" disabled={busy || !form.name.trim()} onClick={add}>{busy? "Saving…" : "Make set-up link"}</Button>
+          <Button size="sm" variant="ghost" onClick={()=>setForm(null)}>Cancel</Button>
+        </div>
+      </Card>}
+      {link && <Card style={{padding:16, marginBottom:12, border:"1px solid var(--accent)"}}>
+        <div style={{display:"flex", gap:16, flexWrap:"wrap", alignItems:"center"}}>
+          <LoyQr text={link.url}/>
+          <div style={{flex:"1 1 240px", minWidth:0}}>
+            <div style={{fontWeight:700, fontSize:14}}>Set-up link for {link.name}</div>
+            <div style={{fontSize:13, color:"var(--ink-soft)", margin:"6px 0 10px", lineHeight:1.5}}>On the device, scan this QR with the camera (or open the link there). It works once, for 7 days. Then add the page to the home screen.</div>
+            <div style={{fontSize:12, color:"var(--ink-mute)", wordBreak:"break-all", marginBottom:8}}>{link.url}</div>
+            <div style={{display:"flex", gap:8}}><Button size="sm" onClick={()=>loyCopy(link.url, "Set-up link", toast)}>Copy link</Button><Button size="sm" variant="ghost" onClick={()=>setLink(null)}>Done</Button></div>
+          </div>
+        </div>
+      </Card>}
+      {!list ? <Skeleton h={60}/> : !list.length ? (!form && !link && <div style={{fontSize:13, color:"var(--ink-mute)", padding:"8px 0"}}>No devices yet — add one for each branch's host stand or till.</div>)
+        : list.map(dv=>{ const st = dv.off? ["Switched off", "var(--ink-mute)", "var(--surface-2)"] : dv.ready? ["Ready", "var(--green)", "var(--green-soft)"] : dv.waiting? ["Waiting for set-up", "var(--amber)", "var(--amber-soft)"] : ["Link expired", "var(--red)", "var(--red-soft)"];
+          return <div key={dv.id} style={{display:"flex", gap:10, alignItems:"center", padding:"10px 0", borderTop:"1px solid var(--border)", flexWrap:"wrap"}}>
+            <div style={{flex:"1 1 220px", minWidth:0}}>
+              <div style={{fontWeight:600, fontSize:13.5}}>{dv.name} <span style={{fontWeight:400, color:"var(--ink-mute)"}}>· {dv.branch}</span></div>
+              <div style={{fontSize:12, color:"var(--ink-mute)", marginTop:2}}>{dv.ready? "Last used "+loyAgo(dv.lastUsed) : "Added "+fmtDate(dv.created, {day:"numeric", month:"short"})}</div>
+            </div>
+            <span style={{fontSize:11, fontWeight:700, padding:"2px 8px", borderRadius:99, background:st[2], color:st[1]}}>{st[0]}</span>
+            {dv.ready ? <ConfirmButton confirmLabel="Disconnect it and make a new link?" onConfirm={()=>relink(dv)}>New set-up link</ConfirmButton> : <Button size="sm" onClick={()=>relink(dv)}>{dv.off? "Switch back on" : "New set-up link"}</Button>}
+            {!dv.off && <ConfirmButton confirmLabel="Switch off?" onConfirm={()=>off(dv)}>Switch off</ConfirmButton>}
+          </div>; })}
+      <div style={{borderRadius:10, background:"var(--surface-2)", padding:"12px 14px", marginTop:16}}>
+        <div style={{...loyHead, marginBottom:6}}>How staff use it</div>
+        <ol style={{margin:0, paddingLeft:18, fontSize:13, lineHeight:1.6, color:"var(--ink-soft)"}}>
+          <li>When a table pays, ask: “Are you in Club 35?”</li>
+          <li>Scan the QR on their phone or Wallet pass — or type their member code (A4821) or the last 4 digits of their mobile.</li>
+          <li>Type the food and drink total → Add. Want to use {(plan.koban||{}).unit || "Koban"}? Type the bill, tap how much off → Confirm, then put that amount off in the till with the code it shows.</li>
+          <li>Not a member? Show the join QR from the staff page. Mistake? Undo works for 15 minutes.</li>
+        </ol>
+        <div style={{fontSize:12, color:"var(--ink-mute)", marginTop:8}}>Staff page: <a href="/staff" target="_blank" rel="noopener noreferrer" style={{color:"var(--accent)", fontWeight:600}}>{staffUrl.replace(/^https?:\/\//, "")}</a> — it only works on a device set up from here.</div>
+      </div>
+    </div>
+  );
+}
+
+const LOY_POST_STATUS = {draft:"Draft", submitted:"Waiting for approval", changes_requested:"Changes asked", approved:"Approved", scheduled:"Scheduled", published:"Published", rejected:"Rejected", failed:"Failed"};
+function LoyLinks({plan, links, posts, admin, reload, toast}){
+  const {state, dispatch, openDetails} = useApp();
+  const me = USERS.find(u=>u.id===state.currentUserId) || {};
+  const {post} = useEng();
+  const [form, setForm] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [qr, setQr] = useState("");
+  const ls = (links && links.links) || [];
+  const goBase = (links && links.goBase) || "";
+  const branches = (plan && plan.branches && plan.branches.length) ? plan.branches : CAMP_BRANCHES;
+  const joinUrl = f => "/join?src="+f.code+(f.branch? "&b="+encodeURIComponent(f.branch) : "");
+  const linkBranch = u => { const m = String(u||"").match(/[?&]b=([^&]+)/); return m ? decodeURIComponent(m[1]) : ""; };
+  async function save(){
+    setBusy(true);
+    try{ await post("links/save", {...form, url: form.dest==="join" ? joinUrl(form) : form.url, campaign:LOYALTY_CAMP_ID}); toast(form.editing ? "Link saved" : "Join link ready"); setForm(null); reload(); }
+    catch(e){ toast(e.message, "danger"); }
+    setBusy(false);
+  }
+  async function del(code){ try{ await post("links/delete", {code}); toast("Link removed — it now opens sanjugo.co.uk"); reload(); }catch(e){ toast(e.message, "danger"); } }
+  const when = it => { const d = Object.values(it.variants||{}).map(v=>v.publishedAt || v.scheduledAt).filter(Boolean).sort()[0]; return d ? fmtDateTime(d) : "No date yet"; };
+  return (
+    <div>
+      <div style={{display:"flex", alignItems:"center", gap:10, marginBottom:4, flexWrap:"wrap"}}>
+        <div style={{...loyHead, flex:1}}>Join links</div>
+        {admin && !form && <Button size="sm" variant="primary" icon="plus" onClick={()=>setForm({name:"", code:"join-", dest:"join", branch:"", url:"https://", keyword:"", auto:true})}>New join link</Button>}
+      </div>
+      <div style={{fontSize:12.5, color:"var(--ink-mute)", marginBottom:12, lineHeight:1.5}}>One link per place — Instagram bio, a table QR card per branch, ManyChat DM — so you can see which one brings people in. Each opens the join page (<a href="/join" target="_blank" rel="noopener noreferrer" style={{color:"var(--accent)", fontWeight:600}}>open it ↗</a>). A branch link records where guests joined.</div>
+      {form && <Card style={{padding:14, marginBottom:12}}>
+        <div style={{display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(200px, 1fr))", gap:10}}>
+          <Field label="Where it's used"><input value={form.name} placeholder="Instagram bio" onChange={e=>{ const name = e.target.value; setForm(x=>({...x, name, code: x.auto && !x.editing ? ("join-"+engSlug(name)).slice(0, 40).replace(/-+$/, "") : x.code})); }} style={campInput}/></Field>
+          <Field label="Short name"><input value={form.code} disabled={!!form.editing} placeholder="join-bio" onChange={e=>setForm(x=>({...x, code: engSlug(e.target.value), auto:false}))} style={campInput}/></Field>
+          <Field label="Opens"><Select value={form.dest||"url"} onChange={v=>setForm(x=>({...x, dest:v}))} options={[{value:"join", label:"Our join page"}, {value:"url", label:"Another page"}]}/></Field>
+          {form.dest==="join" ? <Field label="Branch (for table QR cards)"><Select value={form.branch||""} onChange={v=>setForm(x=>({...x, branch:v}))} placeholder="None — online" options={[{value:"", label:"None — online"}, ...branches.map(b=>({value:b, label:b}))]}/></Field>
+            : <Field label="Page address" style={{gridColumn:"1 / -1"}}><input value={form.url} placeholder="https://…" onChange={e=>setForm(x=>({...x, url:e.target.value.trim()}))} style={campInput}/></Field>}
+          {links && (links.keywords||[]).length>0 && <Field label="ManyChat keyword (optional)"><Select value={form.keyword||""} onChange={v=>setForm(x=>({...x, keyword:v}))} placeholder="None" options={links.keywords.map(k=>({value:k, label:k}))}/></Field>}
+        </div>
+        {goBase && form.code && <div style={{fontSize:12, color:"var(--ink-mute)", marginTop:8, wordBreak:"break-all"}}>Link: {goBase}{form.code}</div>}
+        <div style={{display:"flex", gap:8, marginTop:12}}>
+          <Button size="sm" variant="primary" disabled={busy || !form.name.trim() || form.code.length<2 || (form.dest!=="join" && !/^https:\/\/\S+\.\S+/.test(form.url))} onClick={save}>{busy? "Saving…" : "Save"}</Button>
+          <Button size="sm" variant="ghost" onClick={()=>setForm(null)}>Cancel</Button>
+        </div>
+      </Card>}
+      {!links ? <Skeleton h={60}/> : !ls.length ? (!form && <div style={{fontSize:13, color:"var(--ink-mute)", padding:"8px 0"}}>{admin? "No join links yet — make one for the Instagram bio, and one per branch for the table QR cards." : "No join links yet."}</div>)
+        : ls.map(l=>{ const short = goBase + l.code; return (
+          <div key={l.code} style={{display:"flex", gap:12, alignItems:"center", padding:"10px 0", borderTop:"1px solid var(--border)", flexWrap:"wrap"}}>
+            <div style={{flex:"1 1 240px", minWidth:0}}>
+              <div style={{fontWeight:600, fontSize:13.5}}>{l.name}{l.keyword && <span style={{marginLeft:6, fontSize:11, fontWeight:700, padding:"1px 7px", borderRadius:99, background:"var(--violet-soft)", color:"var(--violet)"}}>{l.keyword}</span>}</div>
+              <button onClick={()=>loyCopy(short, "Link", toast)} title="Copy link" style={{display:"flex", alignItems:"center", gap:5, marginTop:3, border:"none", background:"none", padding:0, cursor:"pointer", color:"var(--accent)", fontSize:12.5, fontWeight:600, maxWidth:"100%"}}>
+                <Icon name="link" size={13}/><span style={{overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}>/go/{l.code}</span></button>
+              <div style={{fontSize:12, color:"var(--ink-mute)", marginTop:2, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}>→ {l.url.startsWith("/join") || l.url.startsWith("/club") ? "Join page"+(linkBranch(l.url)? " · "+linkBranch(l.url) : "") : l.url}</div>
+            </div>
+            <div style={{display:"flex", gap:16}}>{[["Taps", l.clicks], ["7 days", l.clicks7], ["People", l.people]].map(([k, v])=><div key={k} style={{textAlign:"center"}}><div style={{fontSize:17, fontWeight:600}}>{fmtNum(v)}</div><div style={{fontSize:11, color:"var(--ink-mute)"}}>{k}</div></div>)}</div>
+            <div style={{display:"flex", gap:6}}>
+              <Button size="sm" variant={qr===l.code? "primary" : undefined} onClick={()=>setQr(q=>q===l.code? "" : l.code)}>QR</Button>
+              {admin && <><Button size="sm" icon="edit" onClick={()=>setForm({name:l.name, code:l.code, url:l.url, dest: l.url.startsWith("/join")? "join" : "url", branch:linkBranch(l.url), keyword:l.keyword||"", editing:l.code})}>Edit</Button>
+              <ConfirmButton confirmLabel="Remove?" onConfirm={()=>del(l.code)}>Remove</ConfirmButton></>}</div>
+            {qr===l.code && <div style={{flexBasis:"100%", padding:"6px 0 4px"}}><LoyQr text={short} file={"sanjugo-"+l.code} caption={"For table cards and posters · opens "+short.replace(/^https?:\/\//, "")}/></div>}
+          </div>); })}
+
+      <div style={{display:"flex", alignItems:"center", gap:10, margin:"24px 0 4px", flexWrap:"wrap"}}>
+        <div style={{...loyHead, flex:1}}>Posts about it</div>
+        {PERMS[me.role] && PERMS[me.role].create && <Button size="sm" icon="create" onClick={()=>dispatch({type:"SET_ROUTE", route:"create", createPrefill:{campaign:LOYALTY_CAMP_ID, pillar:"Promotion"}})}>Create a loyalty post</Button>}
+      </div>
+      {!posts.length ? <div style={{fontSize:13, color:"var(--ink-mute)", padding:"8px 0"}}>None yet. Posts with the campaign set to the loyalty programme show here.</div>
+        : posts.map(it=><button key={it.id} onClick={()=>openDetails(it)} style={{display:"flex", width:"100%", gap:10, alignItems:"center", padding:"9px 0", border:"none", borderTop:"1px solid var(--border)", background:"none", cursor:"pointer", textAlign:"left", color:"var(--ink)", font:"inherit", fontSize:13.5, flexWrap:"wrap"}}>
+          <b style={{flex:"1 1 200px", minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}>{it.title || "Untitled"}</b>
+          <span style={{fontSize:12.5, color:"var(--ink-mute)"}}>{when(it)}</span>
+          <span style={{fontSize:11.5, fontWeight:700, padding:"2px 8px", borderRadius:99, background:"var(--surface-2)", color:"var(--ink-soft)"}}>{LOY_POST_STATUS[it.status] || it.status}</span>
+        </button>)}
+    </div>
+  );
+}
+
 function DashboardPage(){
   const {state, openDetails, dispatch} = useApp();
   const me = USERS.find(u=>u.id===state.currentUserId);
@@ -5726,6 +6615,8 @@ function DashboardPage(){
   const [ws, setWs] = useState(null);
   useEffect(()=>{ fetch("/api/workspace?me="+encodeURIComponent(me.id), {cache:"no-store"}).then(r=>r.ok? r.json() : {projects:[]}).then(d=>setWs(d.projects||[])).catch(()=>setWs([])); }, [me.id]);
   const projects = ws || [];
+  const [loyTasks, setLoyTasks] = useState([]);
+  useEffect(()=>{ if(perms.only) return; fetch("/api/camp?kinds=loyalty_task", {cache:"no-store"}).then(r=>r.ok? r.json() : {docs:[]}).then(d=>setLoyTasks(d.docs||[])).catch(()=>{}); }, [me.id]);
   const go = (route, extra)=>dispatch({type:"SET_ROUTE", route, ...(extra||{})});
   const openProject = id=>go("workspace", {workspaceProject:id});
 
@@ -5750,6 +6641,9 @@ function DashboardPage(){
     (p.approved||[]).filter(r=>r.author===me.id).forEach(r=>todo.push({key:"n"+r.draftId, rank:2, tag:["Name file", "var(--violet)", "var(--violet-soft)"], text:p.title, sub:"draft "+r.cut+" approved — confirm the file name", btn:"Name", on:()=>openProject(p.id)}));
     if(p.counts && p.counts.toVote>0) todo.push({key:"v"+p.id, rank:3, tag:["Vote", "var(--amber)", "var(--amber-soft)"], text:p.title, sub:p.counts.toVote+" idea"+(p.counts.toVote>1?"s":"")+" to vote on", btn:"Vote", on:()=>openProject(p.id)});
   });
+  loyTasks.filter(t=>!t.done && t.owner===me.id && (!t.due || daysUntil(t.due) <= 7)).forEach(t=>{ const n = t.due ? daysUntil(t.due) : null;
+    todo.push({key:"l"+t.id, urgent: n!=null && n<0, rank: n==null ? 3.5 : 2.2, tag:["Loyalty", "var(--cyan)", "var(--cyan-soft)"], text:t.title,
+      sub: n==null ? "no date yet" : n<0 ? "was due "+fmtDay(t.due) : n===0 ? "due today" : "due "+fmtDay(t.due), btn:"Open", on:()=>go("loyalty")}); });
   // Occasions: big ones (Christmas, Valentine's…) two weeks ahead, the rest three days ahead — until someone says Done or Not for us.
   occ.list.forEach(o=>{
     const n = daysUntil(o.date);
@@ -7631,6 +8525,11 @@ function CreateContentPage(){
                 <div>
                   <label style={{fontSize:12.5, fontWeight:700, display:"block", marginBottom:6}}>Campaign <span style={{fontWeight:500, color:"var(--ink-mute)"}}>(optional)</span></label>
                   <CampaignPicker value={form.campaign} brand={form.brand} onChange={v=>set({campaign:v})}/>
+                  {form.campaign===LOYALTY_CAMP_ID && (()=>{ const fp = ((state.campaigns||[]).find(c=>c.id===LOYALTY_CAMP_ID)||{}).finePrint; return fp ? (
+                    <div style={{fontSize:12, color:"var(--ink-soft)", background:"var(--cyan-soft)", borderRadius:8, padding:"7px 10px", marginTop:6, lineHeight:1.45}}>
+                      Loyalty post — end the caption with the fine print: <i>{fp}</i>{" "}
+                      <button onClick={()=>loyCopy(fp, "Fine print", (m,v)=>dispatch({type:"ADD_TOAST", message:m, variant:v}))} style={{border:"none", background:"none", padding:0, color:"var(--accent)", fontWeight:600, cursor:"pointer", fontSize:12}}>Copy</button>
+                    </div>) : null; })()}
                 </div>
                 <div>
                   <label style={{fontSize:12.5, fontWeight:700, display:"block", marginBottom:6}}>Content pillar</label>
@@ -10805,6 +11704,7 @@ function EngReplyBox({kind, id, canSend, cantSendNote, initial="", onSent, onCan
   const [ai, setAi] = useState(null);
   const [busy, setBusy] = useState("");
   const max = kind==="review" ? 4096 : 2200;
+  const loyWarn = kind==="review" && /\b(loyalty|stamp cards?|stamps|rewards?|member (treats?|perks?)|sanjugo regulars)\b/i.test(text);
   async function draft(){
     setBusy("draft");
     try{ const d = await eg.post("draft", {kind, id, current: text || undefined}); setAi(d); setText(d.pick || text); }catch(e){ eg.toast(e.message, "danger"); }
@@ -10820,6 +11720,7 @@ function EngReplyBox({kind, id, canSend, cantSendNote, initial="", onSent, onCan
       {ai && ai.check && <div style={{fontSize:12.5, color:"var(--amber)", background:"var(--amber-soft)", borderRadius:8, padding:"7px 10px", marginBottom:8}}>Check first: {ai.check}</div>}
       <textarea value={text} onChange={e=>setText(e.target.value)} rows={kind==="review"? 4 : 2} maxLength={max} placeholder={kind==="review" ? "Your reply to this review" : "Your reply"}
         style={{width:"100%", borderRadius:10, border:"1px solid var(--border)", padding:10, fontSize:13.5, fontFamily:"inherit", lineHeight:1.5, resize:"vertical", background:"var(--surface)", color:"var(--ink)"}}/>
+      {loyWarn && <div style={{fontSize:12.5, color:"var(--amber)", background:"var(--amber-soft)", borderRadius:8, padding:"7px 10px", marginTop:6}}>Take the loyalty part out — Google removes reviews linked to rewards, and UK law bans hidden incentives.</div>}
       {ai && ai.alts && ai.alts.length>0 && <div style={{display:"flex", gap:6, flexWrap:"wrap", marginTop:6}}>
         {ai.alts.map((a, i)=><button key={i} onClick={()=>setText(a)} title="Use this one" style={{textAlign:"left", fontSize:12.5, padding:"5px 9px", borderRadius:8, border:"1px solid var(--border)", background: text===a? "var(--accent-soft)" : "var(--surface-2)", color:"var(--ink)", cursor:"pointer", maxWidth:"100%"}}>{a}</button>)}
       </div>}
@@ -12935,9 +13836,9 @@ function App(){
     dashboard: user.role==="reviews" ? <ReviewsDashboard/> : <DashboardPage/>, reviews: <ReviewsPage/>, calendar: <ContentCalendarPage/>, queue: <ApprovalQueuePage key={state.queueTab||""}/>,
     create: <CreateContentPage key={JSON.stringify(state.createPrefill||{})}/>, published: <PublishedContentPage/>, analytics: <AnalyticsPage/>,
     team: <SettingsPage/>, settings: <SettingsPage/>, chat: <ChatPage/>, library: <LibraryPage key={state.libraryQuery||""}/>,
-    workspace: <WorkspacePage key={state.workspaceProject||""}/>, campaigns: <CampaignsPage/>, engagement: <EngagementPage key={state.engagementTab||""}/>,
+    workspace: <WorkspacePage key={state.workspaceProject||""}/>, campaigns: <CampaignsPage/>, loyalty: <LoyaltyPage/>, engagement: <EngagementPage key={state.engagementTab||""}/>,
   };
-  const titles = {reviews:"Google Reviews", dashboard:"Sanjugo Dashboard", calendar:"Calendar", queue:"Approval Queue", create:"Create Content", published:"Published", analytics:"Analytics", team:"Team", settings:"Settings", chat:"Team Chat", library:"Content Library", workspace:"Workspace", campaigns:"Campaigns", engagement:"Engagement"};
+  const titles = {reviews:"Google Reviews", dashboard:"Sanjugo Dashboard", calendar:"Calendar", queue:"Approval Queue", create:"Create Content", published:"Published", analytics:"Analytics", team:"Team", settings:"Settings", chat:"Team Chat", library:"Content Library", workspace:"Workspace", campaigns:"Campaigns", loyalty:"Loyalty", engagement:"Engagement"};
 
   if(state.lock) return <LockScreen lock={state.lock}/>;
   const accessOn = !!(state.me && state.me.accessEnabled);

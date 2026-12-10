@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Club 35 · Staff</title>
+<meta name="theme-color" content="#110e0c">
+<meta name="apple-mobile-web-app-title" content="Club 35">
+<meta name="format-detection" content="telephone=no">
+<link rel="icon" href="/club-assets/logo.png">
+<!-- Staff page for Sanjugo · Club 35, on a branch phone or iPad. An admin sets the device up from Creator Studio →
+     Loyalty → Staff devices; the device key is kept in this browser and sent as a header. Staff scan a guest's QR
+     (or type their member code / the last 4 digits of their mobile), add today's bill, and spend Koban — which
+     makes a discount code to type into the till. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js" integrity="sha512-pUhApVQtLbnpLtJn6DuzDD5o2xtmLJnJ7oBoMsBnzOkVkpqofGLGPaBJ6ayD2zQe3lCgCibhJBi4cj5wAxwVKA==" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
+<style>
+  @font-face{font-family:Outfit;font-style:normal;font-weight:100 900;font-display:swap;src:url(/club-assets/outfit-latin.woff2) format('woff2')}
+  @font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:100 800;font-display:swap;src:url(/club-assets/jetbrains-mono-latin.woff2) format('woff2')}
+  :root{ --bg:#F5F2EB; --paper:#fff; --ink:#1F1D1B; --soft:#5E5A55; --mute:#8A847C; --line:#E4DED3; --orange:#E35E26; --orange-dark:#B8481A; --night:#110e0c; --ok:#2F7D4F; --ok-soft:#E5F2E9; --bad:#B42318; --bad-soft:#FDECEA; --amber:#9A5B00; --amber-soft:#FFF4DB; --mono:"JetBrains Mono", ui-monospace, Menlo, monospace; }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; background:var(--bg); color:var(--ink); }
+  body{ font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; font-size:17px; line-height:1.45; -webkit-font-smoothing:antialiased; padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  header{ background:var(--night); color:#f4ede5; padding:10px 20px; display:flex; align-items:center; gap:12px; }
+  header img{ height:34px; width:auto; }
+  header b{ font-family:Outfit, system-ui, sans-serif; font-weight:500; font-size:14px; letter-spacing:.18em; text-transform:uppercase; color:#b5a698; }
+  header span{ font-size:14px; opacity:.75; margin-left:auto; text-align:right; }
+  main{ max-width:640px; margin:0 auto; padding:20px 18px 48px; }
+  h1{ font-family:Outfit, system-ui, sans-serif; font-size:28px; margin:0 0 4px; font-weight:600; letter-spacing:-.01em; }
+  h2{ font-size:12.5px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--mute); margin:26px 0 8px; }
+  p{ margin:0 0 10px; }
+  .box{ background:var(--paper); border:1px solid var(--line); border-radius:16px; padding:16px 18px; }
+  .muted{ color:var(--soft); }
+  .small{ font-size:14px; color:var(--mute); }
+  .num{ font-family:var(--mono); font-variant-numeric:tabular-nums; }
+  input{ font:inherit; font-size:22px; width:100%; padding:14px 16px; border:1.5px solid #CFC7BA; border-radius:14px; background:#fff; color:var(--ink); }
+  input:focus, button:focus-visible{ outline:3px solid rgba(227,94,38,.35); outline-offset:1px; border-color:var(--orange); }
+  button{ font:inherit; cursor:pointer; }
+  .btn{ border:none; border-radius:14px; background:var(--night); color:#f4ede5; font-size:18px; font-weight:600; padding:15px 20px; min-height:56px; }
+  .btn.orange{ background:var(--orange); color:#fff; }
+  .btn.ghost{ background:transparent; color:var(--ink); border:1.5px solid #CFC7BA; }
+  .btn.small{ font-size:15px; padding:9px 14px; min-height:44px; }
+  .btn.big{ font-size:21px; min-height:68px; }
+  .btn:disabled{ opacity:.45; cursor:default; }
+  .wide{ width:100%; }
+  .search{ display:flex; gap:10px; }
+  .search input{ flex:1; min-width:0; }
+  .item{ display:flex; align-items:center; gap:12px; width:100%; text-align:left; background:var(--paper); border:1px solid var(--line); border-radius:14px; padding:14px 16px; margin-top:8px; color:var(--ink); }
+  .item b{ font-size:19px; }
+  .item span{ color:var(--mute); font-size:15px; }
+  .item em{ margin-left:auto; font-style:normal; font-weight:700; white-space:nowrap; }
+  .err{ background:var(--bad-soft); color:var(--bad); border-radius:12px; padding:11px 14px; font-size:15.5px; margin-top:12px; }
+  .warn{ background:var(--amber-soft); color:var(--amber); border-radius:12px; padding:11px 14px; font-size:15.5px; margin-top:12px; }
+  .ok{ background:var(--ok-soft); color:var(--ok); border-radius:16px; padding:22px 18px; text-align:center; }
+  .ok b{ display:block; font-size:28px; }
+  .code{ font-family:var(--mono); font-size:46px; font-weight:600; letter-spacing:.06em; color:var(--ink); background:#fff; border:2px dashed var(--orange); border-radius:14px; padding:10px 14px; margin:10px auto 8px; display:inline-block; }
+  .pts{ font-size:46px; font-weight:700; line-height:1; letter-spacing:-.02em; text-align:right; }
+  .pts small{ display:block; font-size:15px; font-weight:500; color:var(--mute); letter-spacing:0; margin-top:6px; }
+  .rw{ display:flex; align-items:center; gap:12px; padding:12px 0; border-top:1px solid var(--line); }
+  .rw:first-child{ border-top:none; }
+  .rw .n{ flex:1; min-width:0; }
+  .rw .n div{ font-size:14px; color:var(--mute); }
+  .rw.off .n b{ color:var(--mute); font-weight:500; }
+  .calc{ font-size:16px; color:var(--soft); margin-top:8px; min-height:22px; }
+  .today .rw span{ flex:1; }
+  .void{ text-decoration:line-through; color:var(--mute); }
+  .back{ border:none; background:none; color:var(--orange-dark); font-size:16px; font-weight:600; padding:6px 0; margin-bottom:10px; }
+  .qr{ text-align:center; }
+  .qr img{ width:min(320px, 80vw); height:auto; image-rendering:pixelated; border-radius:12px; background:#fff; padding:10px; border:1px solid var(--line); }
+  .row2{ display:flex; gap:10px; flex-wrap:wrap; }
+  .row2 > *{ flex:1 1 200px; }
+  .chips{ display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  .chip{ border:1.5px solid #CFC7BA; background:#fff; border-radius:999px; padding:10px 16px; font-size:18px; font-weight:600; min-width:64px; font-family:var(--mono); }
+  .chip[aria-pressed="true"]{ border-color:var(--orange); background:var(--orange); color:#fff; }
+  .chip:disabled{ opacity:.3; cursor:default; }
+  .cam{ position:relative; background:#000; border-radius:16px; overflow:hidden; aspect-ratio:3/4; max-height:62vh; margin:0 auto; }
+  .cam video{ width:100%; height:100%; object-fit:cover; display:block; }
+  .cam i{ position:absolute; inset:18%; border:3px solid rgba(255,255,255,.85); border-radius:18px; box-shadow:0 0 0 999px rgba(0,0,0,.35); }
+</style>
+</head>
+<body>
+<header><img src="/club-assets/logo.png" alt="Sanjugo"><b>Club 35 · Staff</b><span id="dev"></span></header>
+<main id="app" aria-live="polite"><p class="muted">Loading…</p></main>
+<script>
+(function(){
+  var app = document.getElementById("app"), devEl = document.getElementById("dev");
+  var KEY = "sj_staff_device";
+  var JSQR = "https://cdnjs.cloudflare.com/ajax/libs/jsqr/1.4.0/jsQR.min.js", JSQR_SRI = "sha512-km2iymd3n1jAWdN6++f1GnldlL9NWguUZjno1ipEzYzbY4pXjNh4LQ0/LuK8mCmi58kpGy6AmLS3xMhPdyGMFA==";
+  var dev = null, plan = null, today = [], view = "home", results = null, member = null, msg = "", warn = "", busy = false, pending = "", last = null, qrUrl = "", qrText = "", idle = null;
+  var useBill = "", useAmt = 0, useAsk = false, earnBill = "";
+
+  function saved(){ try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { return null; } }
+  function h(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]; }); }
+  function n(v){ return Math.round(+v || 0).toLocaleString("en-GB"); }
+  function gbp(p){ return "£" + ((+p || 0) / 100).toFixed(2); }
+  function money(v){ v = +v || 0; return "£" + (v % 1 ? v.toFixed(2) : String(v)); }
+  function u(){ return (plan && plan.unit) || "points"; }
+  function fullName(m){ return (m.firstName + " " + (m.lastName || "")).trim(); }
+  function api(path, body){
+    var s = saved();
+    return fetch("/api/club/" + path, {method: body ? "POST" : "GET", cache: "no-store",
+      headers: Object.assign({"Content-Type": "application/json"}, s && s.token ? {"X-Device": s.token} : {}), body: body ? JSON.stringify(body) : undefined})
+      .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){
+        if (!r.ok) { var e = new Error(d.error || "Something went wrong — try again."); e.code = d.code; throw e; }
+        return d; }); })
+      .catch(function(e){
+        if (e.code === "device_off") { try { localStorage.removeItem(KEY); } catch (x) {} dev = null; renderSetup(e.message); return new Promise(function(){}); } // stay on the set-up screen
+        throw e;
+      });
+  }
+  // Back to the start after 2 minutes untouched, so the next person at the till doesn't see a guest's card.
+  function poke(){ clearTimeout(idle); if (view !== "home") idle = setTimeout(function(){ home(); }, 120000); }
+  ["click", "keydown", "touchstart"].forEach(function(t){ document.addEventListener(t, poke, {passive: true}); });
+
+  function renderSetup(problem){
+    stopScan();
+    devEl.textContent = "";
+    app.innerHTML = "<h1>Set up this device</h1><p class='muted'>This page adds Koban to guests' Club 35 cards. It needs a set-up link from an admin.</p>" +
+      "<div class='box'><p><b>Admin:</b> open Creator Studio → Loyalty → Staff devices → Add device, then open the link it gives you on this phone or iPad.</p>" +
+      "<p class='small' style='margin:0'>Tip: add this page to the home screen afterwards, so staff open it with one tap.</p></div>" +
+      (problem ? "<div class='err'>" + h(problem) + "</div>" : "");
+  }
+  function setup(code){
+    app.innerHTML = "<p class='muted'>Setting up…</p>";
+    fetch("/api/club/staff/setup", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({code: code})})
+      .then(function(r){ return r.json().then(function(d){ if (!r.ok) throw new Error(d.error || "Set-up failed"); return d; }); })
+      .then(function(d){
+        try { localStorage.setItem(KEY, JSON.stringify({token: d.token, name: d.device.name, branch: d.device.branch})); } catch (e) {}
+        msg = "This device is ready: " + d.device.name + " · " + d.device.branch + ".";
+        load();
+      }).catch(function(e){ renderSetup(e.message); });
+  }
+
+  function load(){
+    api("staff/me").then(function(d){
+      dev = d.device; plan = d.plan; today = d.today || [];
+      devEl.textContent = dev.name + " · " + dev.branch;
+      render();
+    }).catch(function(e){ if (e.code !== "device_off") app.innerHTML = "<div class='err'>" + h(e.message) + "</div><button class='btn wide' style='margin-top:12px' onclick='location.reload()'>Try again</button>"; });
+  }
+  function home(){ stopScan(); view = "home"; member = null; results = null; pending = ""; warn = ""; useBill = ""; useAmt = 0; useAsk = false; earnBill = ""; load(); }
+
+  function render(){
+    if (view === "member") return renderMember();
+    if (view === "done") return renderDone();
+    if (view === "qr") return renderQr();
+    if (view === "scan") return renderScan();
+    var closed = !plan || !plan.open;
+    app.innerHTML =
+      (msg ? "<div class='ok' style='padding:12px;margin-bottom:16px;font-weight:600'>" + h(msg) + "</div>" : "") +
+      "<h1>Find a guest</h1>" +
+      (closed ? "<div class='warn'>Club 35 isn't open yet — an admin sets it to Testing or Live in Creator Studio. You can still look guests up.</div>" : "") +
+      "<button class='btn orange big wide' id='scan' style='margin-top:12px'>Scan their card</button>" +
+      "<p class='small' style='margin:16px 0 6px'>Or type their member code, or the last 4 digits of their mobile:</p>" +
+      "<form class='search' id='sf'><input id='q' type='search' autocomplete='off' autocapitalize='characters' spellcheck='false' placeholder='A4821 or 0123' aria-label='Member code or mobile digits'>" +
+      "<button class='btn' type='submit'" + (busy ? " disabled" : "") + ">Find</button></form>" +
+      (warn ? "<div class='err'>" + h(warn) + "</div>" : "") +
+      (results ? (results.length ? results.map(function(r, i){ return "<button class='item' data-i='" + i + "'><b>" + h(fullName(r)) + "</b><span>" + h(r.codeShow) + " · " + h(r.phoneEnd) + "</span><em>" + n(r.points) + " " + h(u()) + "</em></button>"; }).join("")
+        : "<div class='warn'>No member found. Check the code or number — or they can join now:</div>") : "") +
+      "<div class='row2' style='margin-top:18px'><button class='btn ghost' id='joinqr'>Not a member? Show the join QR</button></div>" +
+      (today.length ? "<h2>Today on this device</h2><div class='box today'>" + today.map(function(t){
+        return "<div class='rw'><span class='" + (t.void ? "void" : "") + "'><b>" + h(t.name) + "</b> · " + (t.kind === "earn" ? "+" + n(t.points) + " " + h(u()) : h(t.reward) + (t.code ? " · <span class='num'>" + h(t.code) + "</span>" : "")) + " · " + h(t.time) + (t.void ? " (undone)" : "") + "</span>" +
+          (t.undo ? "<button class='btn ghost small' data-undo='" + h(t.id) + "'>Undo</button>" : "") + "</div>"; }).join("") + "</div>" : "");
+    msg = "";
+    var q = document.getElementById("q");
+    document.getElementById("sf").addEventListener("submit", function(ev){ ev.preventDefault(); var v = q.value.trim(); if (v) find(v); });
+    document.getElementById("scan").addEventListener("click", startScan);
+    app.querySelectorAll("[data-i]").forEach(function(b){ b.addEventListener("click", function(){ open(results[+b.dataset.i].id); }); });
+    app.querySelectorAll("[data-undo]").forEach(function(b){ b.addEventListener("click", function(){ undo(b.dataset.undo); }); });
+    document.getElementById("joinqr").addEventListener("click", function(){
+      showQr(location.origin + "/club?b=" + encodeURIComponent(dev.branch) + "&src=staff-" + dev.branch.toLowerCase() + "#join", "Ask them to scan this with their phone camera to join. Then scan their new card here to add today's bill.");
+    });
+  }
+  function find(v){
+    busy = true; warn = "";
+    api("staff/find?q=" + encodeURIComponent(v)).then(function(d){
+      busy = false; results = d.results;
+      if (results.length === 1) return open(results[0].id);
+      view = "home"; render();
+    }).catch(function(e){ busy = false; warn = e.message; results = null; view = "home"; render(); });
+  }
+  function open(id){
+    app.innerHTML = "<p class='muted'>Opening…</p>";
+    api("staff/member?id=" + encodeURIComponent(id)).then(function(d){ member = d.member; view = "member"; pending = ""; warn = ""; useBill = ""; useAmt = 0; useAsk = false; earnBill = ""; render(); poke(); })
+      .catch(function(e){ warn = e.message; view = "home"; render(); });
+  }
+
+  /* camera scanner: the phone's own QR reader where there is one, otherwise jsQR */
+  var stream = null, raf = 0, detector = null, jsqrLoad = null;
+  var frame = document.createElement("canvas"), fx = frame.getContext("2d", {willReadFrequently: true});
+  function loadJsQR(){
+    if (window.jsQR) return Promise.resolve();
+    if (!jsqrLoad) jsqrLoad = new Promise(function(ok, no){
+      var s = document.createElement("script"); s.src = JSQR; s.integrity = JSQR_SRI; s.crossOrigin = "anonymous"; s.referrerPolicy = "no-referrer";
+      s.onload = function(){ window.jsQR ? ok() : no(new Error("no jsQR")); }; s.onerror = function(){ jsqrLoad = null; no(new Error("The scanner didn't load")); };
+      document.head.appendChild(s);
+    });
+    return jsqrLoad;
+  }
+  function renderScan(){
+    app.innerHTML = "<button class='back' id='back'>← Cancel</button><div class='cam'><video id='cam' playsinline muted autoplay></video><i></i></div>" +
+      "<p class='muted' style='text-align:center;margin-top:12px'>Point the camera at the QR code on their phone or Wallet pass.</p>";
+    document.getElementById("back").addEventListener("click", home);
+  }
+  function startScan(){
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { warn = "This browser can't use the camera — type the code instead."; render(); return; }
+    view = "scan"; warn = ""; results = null; render(); poke();
+    var ready = ("BarcodeDetector" in window) && BarcodeDetector.getSupportedFormats
+      ? BarcodeDetector.getSupportedFormats().then(function(f){ if (f.indexOf("qr_code") >= 0) detector = new BarcodeDetector({formats: ["qr_code"]}); }).catch(function(){})
+      : Promise.resolve();
+    ready.then(function(){ return detector ? null : loadJsQR(); })
+      .then(function(){ return navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: "environment"}, width: {ideal: 1280}}, audio: false}); })
+      .then(function(s){
+        if (view !== "scan") { s.getTracks().forEach(function(t){ t.stop(); }); return; }
+        stream = s;
+        var video = document.getElementById("cam"); video.srcObject = s;
+        return video.play().then(function(){ tick(); });
+      })
+      .catch(function(e){
+        stopScan(); view = "home";
+        warn = e && e.name === "NotAllowedError" ? "The camera is blocked for this page. Allow it in the browser's settings, or type the code." : "Couldn't start the camera — type the code instead.";
+        render();
+      });
+  }
+  function tick(){
+    if (view !== "scan" || !stream) return;
+    var video = document.getElementById("cam");
+    if (video && video.readyState >= 2 && video.videoWidth) {
+      if (detector) {
+        detector.detect(video).then(function(codes){ if (codes && codes[0] && codes[0].rawValue) found(codes[0].rawValue); else raf = requestAnimationFrame(tick); })
+          .catch(function(){ raf = requestAnimationFrame(tick); });
+        return;
+      }
+      var sc = Math.min(1, 720 / Math.max(video.videoWidth, video.videoHeight));
+      frame.width = Math.round(video.videoWidth * sc); frame.height = Math.round(video.videoHeight * sc);
+      fx.drawImage(video, 0, 0, frame.width, frame.height);
+      var img = fx.getImageData(0, 0, frame.width, frame.height);
+      var r = window.jsQR(img.data, img.width, img.height, {inversionAttempts: "attemptBoth"});
+      if (r && r.data) { found(r.data); return; }
+    }
+    raf = requestAnimationFrame(tick);
+  }
+  function stopScan(){ cancelAnimationFrame(raf); if (stream) stream.getTracks().forEach(function(t){ t.stop(); }); stream = null; }
+  function found(text){ stopScan(); if (navigator.vibrate) navigator.vibrate(60); app.innerHTML = "<p class='muted'>Found — opening…</p>"; find(text); }
+  document.addEventListener("visibilitychange", function(){ if (document.hidden && view === "scan") home(); });
+
+  function pointsFor(bill){
+    if (!plan) return 0;
+    if (plan.mode === "visit") return plan.visitPoints;
+    return Math.floor((+bill || 0) * plan.rate + 1e-9);
+  }
+  function renderMember(){
+    var m = member, closed = !plan || !plan.open, visit = plan && plan.mode === "visit";
+    var usable = m.rewards.filter(function(r){ return r.type !== "perk"; });
+    var spendOn = plan && plan.useMax > 0;
+    app.innerHTML =
+      "<button class='back' id='back'>← Find another guest</button>" +
+      "<div class='box'><div style='display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap'><div style='flex:1;min-width:0'><h1>" + h(fullName(m)) + "</h1>" +
+      "<div class='small'><span class='num'>" + h(m.codeShow) + "</span> · " + h(m.phoneEnd) + " · " + (m.visits ? n(m.visits) + (m.visits === 1 ? " visit" : " visits") : "first visit") + (m.branch ? " · joined at " + h(m.branch) : "") + "</div></div>" +
+      "<div class='pts'>" + n(m.points) + "<small>" + h(u()) + " · " + gbp(m.worth) + "</small></div></div></div>" +
+      (warn ? "<div class='err'>" + h(warn) + "</div>" : "") +
+      // add today's bill
+      "<h2>Add today's bill</h2><div class='box'>" +
+        (closed ? "<div class='warn' style='margin-top:0'>Club 35 isn't open yet.</div>"
+        : m.earnedToday ? "<div class='warn' style='margin-top:0'>Already added today" + (m.earnedToday.branch ? " at " + h(m.earnedToday.branch) : "") + " (" + h(m.earnedToday.time) + "). One add per guest per day.</div>"
+        : visit ? "<p class='muted'>" + n(plan.visitPoints) + " " + h(u()) + " for today's visit.</p><button class='btn orange wide' id='add'>Add " + n(plan.visitPoints) + " " + h(u()) + "</button>"
+        : "<label for='bill' class='small' style='display:block;margin-bottom:6px'>Food and drink paid, £ (no service charge, after any discount)" + (plan.minSpend ? " · from £" + n(plan.minSpend) : "") + "</label>" +
+          "<input id='bill' type='text' inputmode='decimal' autocomplete='off' placeholder='0.00' value='" + h(earnBill) + "'><div class='calc' id='calc'></div>" +
+          "<button class='btn orange wide' id='add' disabled style='margin-top:10px'>Add " + h(u()) + "</button>") +
+      "</div>" +
+      // spend Koban as money off → a code for the till
+      (spendOn ? "<h2>Use " + h(u()) + "</h2><div class='box'>" + useBox(m, closed) + "</div>" : "") +
+      (usable.length ? "<h2>Rewards</h2><div class='box'>" + usable.map(function(r){
+        var conf = pending === r.id;
+        return "<div class='rw" + (r.ready ? "" : " off") + "'><div class='n'><b>" + h(r.name) + "</b><div>" + (r.type === "points" ? n(r.points) + " " + h(u()) + " · " : "") + h(r.note) + "</div></div>" +
+          (r.ready && !m.usedToday ? (conf ? "<button class='btn small ghost' data-cancel='1'>Cancel</button><button class='btn small orange' data-use='" + h(r.id) + "'>Confirm</button>"
+            : "<button class='btn small' data-ask='" + h(r.id) + "'>Use</button>") : "") + "</div>"; }).join("") +
+        "<p class='small' style='margin:8px 0 0'>One discount or reward per visit. Each one makes a code for the till.</p></div>" : "") +
+      "<div class='row2' style='margin-top:18px'><button class='btn ghost' id='cardqr'>Open their card on their phone</button></div>";
+    document.getElementById("back").addEventListener("click", home);
+    var bill = document.getElementById("bill"), add = document.getElementById("add"), calc = document.getElementById("calc");
+    if (bill) {
+      bill.addEventListener("input", function(){
+        earnBill = bill.value;
+        var v = parseFloat(bill.value.replace(/[£,\s]/g, "")), p = pointsFor(v);
+        var low = plan.minSpend && v < plan.minSpend;
+        calc.textContent = !(v > 0) ? "" : low ? u() + " start from bills of £" + n(plan.minSpend) + "." : v > 1000 ? "Over £1,000 — an admin adds these in Creator Studio." : "= " + n(p) + " " + u();
+        add.disabled = !(v > 0) || low || v > 1000 || p < 1;
+        add.textContent = add.disabled ? "Add " + u() : "Add " + n(p) + " " + u();
+      });
+      bill.addEventListener("keydown", function(ev){ if (ev.key === "Enter" && !add.disabled) add.click(); });
+      if (earnBill) bill.dispatchEvent(new Event("input"));
+    }
+    if (add) add.addEventListener("click", function(){
+      if (busy) return;
+      var v = bill ? parseFloat(bill.value.replace(/[£,\s]/g, "")) : null;
+      if (bill && v > 300 && !confirm("Food and drink of £" + v.toFixed(2) + " — is that right?")) return;
+      busy = true; add.disabled = true; add.textContent = "Adding…";
+      api("staff/earn", {id: m.id, bill: v}).then(function(d){
+        busy = false; member = d.member; last = {kind: "earn", entry: d.entry.id, points: d.entry.points, m: d.member}; view = "done"; warn = ""; render();
+      }).catch(function(e){ busy = false; warn = e.message; renderMember(); });
+    });
+    wireUse(m);
+    app.querySelectorAll("[data-ask]").forEach(function(b){ b.addEventListener("click", function(){ pending = b.dataset.ask; renderMember(); }); });
+    app.querySelectorAll("[data-cancel]").forEach(function(b){ b.addEventListener("click", function(){ pending = ""; renderMember(); }); });
+    app.querySelectorAll("[data-use]").forEach(function(b){ b.addEventListener("click", function(){
+      if (busy) return; busy = true; b.disabled = true; b.textContent = "…";
+      api("staff/redeem", {id: m.id, reward: b.dataset.use}).then(function(d){
+        busy = false; member = d.member; last = {kind: "reward", entry: d.entry.id, code: d.entry.code, text: d.entry.reward, m: d.member}; view = "done"; warn = ""; render();
+      }).catch(function(e){ busy = false; pending = ""; warn = e.message; renderMember(); });
+    }); });
+    document.getElementById("cardqr").addEventListener("click", function(){
+      if (!confirm("Open " + m.firstName + "'s card on their phone? Any older link to their card stops working.")) return;
+      api("staff/card-link", {id: m.id}).then(function(d){ showQr(d.url, "Ask " + m.firstName + " to scan this with their phone camera. Their card opens there."); })
+        .catch(function(e){ warn = e.message; renderMember(); });
+    });
+  }
+  // "Use Koban": the food and drink total, how much they want off (in £ steps, up to the plan's limit), then confirm.
+  function useLimit(m){
+    var b = parseFloat(String(useBill).replace(/[£,\s]/g, "")) || 0, step = plan.useStep || 1;
+    if (b < plan.useMin) return 0;
+    return Math.min(m.canUse, Math.floor(b / step + 1e-9) * step);
+  }
+  function useBox(m, closed){
+    if (closed) return "<div class='warn' style='margin-top:0'>Club 35 isn't open yet.</div>";
+    if (m.usedToday) return "<div class='warn' style='margin-top:0'>Already used today: " + h(m.usedToday.what) + (m.usedToday.code ? " · code <b class='num'>" + h(m.usedToday.code) + "</b>" : "") + (m.usedToday.branch ? " at " + h(m.usedToday.branch) : "") + " (" + h(m.usedToday.time) + "). One per visit.</div>";
+    var step = plan.useStep || 1, ptsFor = function(a){ return Math.ceil(a * 100 / plan.value - 1e-9); };
+    if (!(m.canUse > 0)) return "<p class='muted' style='margin:0'>Not enough " + h(u()) + " yet: " + money(step) + " off needs " + n(ptsFor(step)) + ".</p>";
+    var lim = useLimit(m), chips = [];
+    for (var a = step; a <= m.canUse + 1e-9 && chips.length < 20; a = Math.round((a + step) * 100) / 100) chips.push(a);
+    var note = useNote(m);
+    return "<label for='ubill' class='small' style='display:block;margin-bottom:6px'>Food and drink on this bill, £ (no service charge)</label>" +
+      "<input id='ubill' type='text' inputmode='decimal' autocomplete='off' placeholder='0.00' value='" + h(useBill) + "'>" +
+      "<div class='calc' id='unote'>" + h(note) + "</div>" +
+      "<div class='chips'>" + chips.map(function(a){ return "<button class='chip' data-amt='" + a + "' aria-pressed='" + (useAmt === a) + "'" + (a > lim + 1e-9 ? " disabled" : "") + ">" + money(a) + "</button>"; }).join("") + "</div>" +
+      (useAsk && useAmt ? "<div class='warn'>Take <b>" + money(useAmt) + "</b> off (" + n(ptsFor(useAmt)) + " " + h(u()) + ")? This makes a code for the till.</div>" +
+          "<div class='row2' style='margin-top:10px'><button class='btn ghost' id='ucancel'>Cancel</button><button class='btn orange' id='ugo'>Confirm</button></div>"
+        : "<button class='btn orange wide' id='uask' style='margin-top:12px'" + (useAmt && useAmt <= lim + 1e-9 ? "" : " disabled") + ">" + (useAmt ? "Take " + money(useAmt) + " off · " + n(ptsFor(useAmt)) + " " + h(u()) : "Pick an amount") + "</button>");
+  }
+  function useNote(m){
+    var b = parseFloat(String(useBill).replace(/[£,\s]/g, "")) || 0;
+    return !b ? "They can use up to " + money(m.canUse) + " today. Bills from " + money(plan.useMin) + " of food and drink."
+      : b < plan.useMin ? u() + " can be used on bills of " + money(plan.useMin) + "+ food and drink." : "Pick how much they want off.";
+  }
+  function refreshUse(m){
+    var lim = useLimit(m), ptsFor = function(a){ return Math.ceil(a * 100 / plan.value - 1e-9); };
+    if (useAmt > lim + 1e-9) useAmt = 0;
+    app.querySelectorAll("[data-amt]").forEach(function(c){ var a = +c.dataset.amt; c.disabled = a > lim + 1e-9; c.setAttribute("aria-pressed", String(useAmt === a)); });
+    var note = document.getElementById("unote"); if (note) note.textContent = useNote(m);
+    var ask = document.getElementById("uask");
+    if (ask) { ask.disabled = !(useAmt && useAmt <= lim + 1e-9); ask.textContent = useAmt ? "Take " + money(useAmt) + " off · " + n(ptsFor(useAmt)) + " " + u() : "Pick an amount"; }
+  }
+  function wireUse(m){
+    var ub = document.getElementById("ubill");
+    if (!ub) return;
+    ub.addEventListener("input", function(){
+      useBill = ub.value;
+      if (useAsk) { useAsk = false; renderMember(); var again = document.getElementById("ubill"); again.focus(); return; }
+      refreshUse(m);
+    });
+    app.querySelectorAll("[data-amt]").forEach(function(b){ b.addEventListener("click", function(){ useAmt = +b.dataset.amt; useAsk = false; renderMember(); }); });
+    var ask = document.getElementById("uask"); if (ask) ask.addEventListener("click", function(){ if (useAmt) { useAsk = true; renderMember(); } });
+    var cancel = document.getElementById("ucancel"); if (cancel) cancel.addEventListener("click", function(){ useAsk = false; renderMember(); });
+    var go = document.getElementById("ugo");
+    if (go) go.addEventListener("click", function(){
+      if (busy) return; busy = true; go.disabled = true; go.textContent = "…";
+      api("staff/use", {id: m.id, bill: parseFloat(String(useBill).replace(/[£,\s]/g, "")), amount: useAmt}).then(function(d){
+        busy = false; member = d.member; last = {kind: "use", entry: d.entry.id, code: d.entry.code, amount: d.entry.amount, points: -d.entry.points, m: d.member};
+        useBill = ""; useAmt = 0; useAsk = false; warn = ""; view = "done"; render();
+      }).catch(function(e){ busy = false; useAsk = false; warn = e.message; renderMember(); });
+    });
+  }
+  function renderDone(){
+    var m = last.m, bal = h(m.firstName) + " now has " + n(m.points) + " " + h(u()) + " (" + gbp(m.worth) + ")";
+    var canAdd = plan && plan.open && plan.mode === "bill" && !m.earnedToday && last.kind !== "earn";
+    app.innerHTML = (last.kind === "earn"
+      ? "<div class='ok'><b>+" + n(last.points) + " " + h(u()) + "</b><div style='margin-top:6px;font-size:17px'>" + bal + "</div></div>"
+      : "<div class='ok'><div style='font-size:15px;font-weight:600'>Discount code for the till</div><div class='code'>" + h(last.code) + "</div>" +
+        "<div style='font-size:20px;font-weight:700'>" + (last.kind === "use" ? money(last.amount) + " off" : h(last.text)) + "</div>" +
+        "<div style='margin-top:6px;font-size:16px'>" + bal + "</div></div>" +
+        "<p style='margin-top:14px'>Put " + (last.kind === "use" ? "<b>" + money(last.amount) + " off</b>" : "<b>" + h(last.text) + "</b>") + " on the bill in the till, and type <b class='num'>" + h(last.code) + "</b> in the discount note or reference.</p>") +
+      "<div class='row2' style='margin-top:16px'><button class='btn' id='next'>Next guest</button>" + (canAdd ? "<button class='btn orange' id='addbill'>Add today's bill</button>" : "") + "<button class='btn ghost' id='und'>Undo</button></div>" +
+      "<p class='small' style='margin-top:10px'>Undo works for 15 minutes — it's also under “Today on this device”.</p>";
+    document.getElementById("next").addEventListener("click", home);
+    document.getElementById("und").addEventListener("click", function(){ undo(last.entry); });
+    var ab = document.getElementById("addbill");
+    if (ab) ab.addEventListener("click", function(){ member = m; view = "member"; render(); var b = document.getElementById("bill"); if (b) b.focus(); });
+  }
+  function undo(id){
+    if (busy) return; busy = true;
+    api("staff/undo", {entry: id}).then(function(){ busy = false; msg = "Undone."; home(); })
+      .catch(function(e){ busy = false; warn = e.message; view = "home"; results = null; load(); });
+  }
+  function showQr(url, text){ stopScan(); qrUrl = url; qrText = text; view = "qr"; render(); poke(); }
+  function renderQr(){
+    var img = "";
+    try { img = new QRious({value: qrUrl, size: 600, level: "M"}).toDataURL(); } catch (e) {}
+    app.innerHTML = "<button class='back' id='back'>← Back</button><div class='box qr'>" +
+      (img ? "<img alt='QR code' src='" + img + "'>" : "<div class='err'>Couldn't draw the QR code — check the internet connection.</div>") +
+      "<p style='margin-top:14px;font-size:18px'>" + h(qrText) + "</p></div>";
+    document.getElementById("back").addEventListener("click", function(){ view = member ? "member" : "home"; render(); });
+  }
+
+  var sm = location.hash.match(/setup=([\w-]{20,})/);
+  if (sm) { history.replaceState(null, "", location.pathname); setup(sm[1]); }
+  else if (saved()) load();
+  else renderSetup();
+})();
+</script>
+</body>
+</html>

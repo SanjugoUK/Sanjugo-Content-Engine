@@ -161,6 +161,10 @@ export default {
       try { return await loyAdminRoute(request, env, url, viewer); } catch (e) { return json({ error: e.message || "Loyalty error" }, e.status || 500); }
     }
 
+    if (url.pathname === "/api/club35" || url.pathname.startsWith("/api/club35/")) {
+      try { return await club35Route(request, env, url, viewer); } catch (e) { return json({ error: e.message || "Club 35 error" }, e.status || 500); }
+    }
+
     if (url.pathname === "/api/occasions" || url.pathname === "/api/occasions/status") {
       try { return await occasionsRoute(request, env, url, viewer); } catch (e) { return json({ error: e.message || "Occasions error" }, e.status || 500); }
     }
@@ -4139,6 +4143,22 @@ async function loyPublicRoute(request, env, url) {
     return json({ url: url.origin + "/club#card=" + token });
   }
   throw new HttpError(404, "Unknown request");
+}
+
+// /api/club35/… — Club 35 is its own app (sanjugo-club35, with its own database). Managers run it from here:
+// Creator Studio checks the sign-in, then passes the request to Club 35 over the CLUB35 service binding (AdminApi),
+// which can't be reached from the internet. Admins can change things; other signed-in roles can look.
+async function club35Route(request, env, url, viewer) {
+  if (viewer.accessEnabled && !viewer.member) throw new HttpError(401, "Sign in first.");
+  const role = !viewer.accessEnabled ? "admin" : viewer.member.role;
+  if (role === "video" || role === "reviews") throw new HttpError(403, "Club 35 isn't part of your role.");
+  if (!env.CLUB35) throw new HttpError(503, "Club 35 isn't connected yet (the CLUB35 service binding is missing).");
+  const POST = request.method === "POST";
+  const body = POST ? await request.json().catch(() => ({})) : null;
+  const who = { id: viewer.member ? viewer.member.id : null, name: viewer.member ? viewer.member.name : "Admin", role };
+  const r = await env.CLUB35.call(url.pathname.replace(/^\/api\/club35\/?/, ""), { method: POST ? "POST" : "GET", query: Object.fromEntries(url.searchParams), body, who });
+  if (!r || !r.ok) return json({ error: (r && r.error) || "Club 35 didn't answer — try again." }, (r && r.status) || 502);
+  return json(r.data);
 }
 
 // /api/loyalty/… — Creator Studio (signed in). Monthly numbers for the team; members, discount codes and devices for admins only.

@@ -1375,7 +1375,8 @@ const NAV_ITEMS = [
   {id:"library", label:"Content Library", icon:"grid"},
   {id:"published", label:"Published Content", icon:"published"},
   {id:"campaigns", label:"Campaigns", icon:"megaphone"},
-  {id:"loyalty", label:"Loyalty", icon:"gift"},
+  {id:"club35", label:"Club 35", icon:"gift"},
+  {id:"loyalty", label:"Loyalty v1", icon:"folder"},
   {id:"analytics", label:"Analytics", icon:"analytics"},
   {id:"settings", label:"Settings", icon:"settings"},
 ];
@@ -5970,6 +5971,420 @@ function LoyaltyPage(){
           {T==="devices" && admin && <LoyDevices plan={plan} toast={toast} onChange={loadStats}/>}
         </div>
       </Card>
+    </div>
+  );
+}
+
+/* ============================== CLUB 35 ============================== */
+/* Club 35 is its own app (club35/ folder, own database). This section runs it: today's numbers, members, the log of
+   every action, staff PINs and devices, and the rules. Requests go to /api/club35/… → the CLUB35 service binding. */
+async function c35Api(path, body){
+  const r = await fetch("/api/club35/"+path, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : {cache:"no-store"});
+  const d = await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(d.error || "Something went wrong — try again");
+  return d;
+}
+const c35Gbp = p => "£"+((+p||0)/100).toLocaleString("en-GB", {minimumFractionDigits:2, maximumFractionDigits:2});
+const c35N = v => Math.round(+v||0).toLocaleString("en-GB");
+const c35When = iso => iso ? new Date(iso).toLocaleString("en-GB", {day:"numeric", month:"short", hour:"2-digit", minute:"2-digit", timeZone:"Europe/London"}) : "—";
+const c35Day = iso => iso ? new Date(iso).toLocaleDateString("en-GB", {day:"numeric", month:"short", year:"numeric", timeZone:"Europe/London"}) : "—";
+const C35_TAKE = {none:"", koban:"Koban", gold10:"Gold 10%"};
+const C35_ACTIONS = {join:"Joined", visit:"Visit", undo:"Visit undone", adjust:"Koban adjusted", suspended:"Suspended", restored:"Restored", closed:"Account deleted",
+  gold_up:"Reached Gold", gold_on:"Gold switched on", gold_off:"Gold switched off", gold_renewed:"Gold renewed", gold_ended:"Gold ended", card_reopened:"Card opened on a phone",
+  details_changed:"Details changed", offers_on:"Offers on", offers_off:"Offers off", birthday_added:"Birthday added", staff_added:"Staff added", staff_pin_reset:"Staff PIN reset",
+  staff_off:"Staff switched off", device_added:"Device added", device_relinked:"Device set-up link", device_ready:"Device set up", device_off:"Device switched off", settings:"Settings changed"};
+const c35Pill = (text, tone) => { const t = {gold:["#7A5A12","#F6EBD2"], ok:["var(--green)","var(--green-soft)"], bad:["var(--red)","var(--red-soft)"], warn:["var(--amber)","var(--amber-soft)"]}[tone] || ["var(--ink-soft)","var(--surface-2)"];
+  return <span style={{fontSize:11, fontWeight:700, padding:"2px 8px", borderRadius:99, background:t[1], color:t[0], whiteSpace:"nowrap"}}>{text}</span>; };
+const c35Th = {textAlign:"left", padding:"8px 10px", fontSize:11.5, color:"var(--ink-mute)", fontWeight:700, textTransform:"uppercase", letterSpacing:".03em", borderBottom:"1px solid var(--border)", whiteSpace:"nowrap"};
+const c35Td = {padding:"9px 10px", fontSize:13, borderBottom:"1px solid var(--border)", verticalAlign:"top"};
+function c35Csv(rows, file){
+  const esc = v => { const s = String(v==null ? "" : v); return /[",\n]/.test(s) ? '"'+s.replace(/"/g, '""')+'"' : s; };
+  const blob = new Blob([rows.map(r=>r.map(esc).join(",")).join("\n")], {type:"text/csv"});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file; document.body.appendChild(a); a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 3000);
+}
+
+function Club35Page(){
+  const {state, dispatch} = useApp();
+  const me = USERS.find(u=>u.id===state.currentUserId) || {};
+  const admin = me.role==="admin";
+  const toast = (message, variant)=>dispatch({type:"ADD_TOAST", message, variant});
+  const [tab, setTab] = useState("today");
+  const [openId, setOpenId] = useState(null);
+  const [bump, setBump] = useState(0);
+  const tabs = [["today","Today"], ["members","Members"], ["log","Log"], ["qr","Join QR codes"], ...(admin ? [["staff","Staff & devices"], ["settings","Settings"]] : [])];
+  return (
+    <div style={{display:"flex", flexDirection:"column", gap:14}}>
+      <PageHeader title="Club 35" subtitle={admin ? "Loyalty card · members, staff and rules" : "Loyalty card · admins change things, everyone can look"}/>
+      <Card style={{padding:0}}>
+        <div className="cf-noscrollbar" style={{display:"flex", gap:2, overflowX:"auto", borderBottom:"1px solid var(--border)", padding:"0 10px"}}>
+          {tabs.map(([k, l])=><button key={k} onClick={()=>setTab(k)} style={{flexShrink:0, padding:"12px 10px", border:"none", background:"none", cursor:"pointer", fontSize:13.5, fontWeight:600,
+            color: tab===k ? "var(--ink)" : "var(--ink-mute)", borderBottom:"2px solid "+(tab===k ? "var(--accent)" : "transparent"), marginBottom:-1}}>{l}</button>)}
+        </div>
+        <div style={{padding:"16px 18px"}}>
+          {tab==="today" && <C35Today key={bump} open={setOpenId} toast={toast}/>}
+          {tab==="members" && <C35Members key={bump} open={setOpenId} toast={toast}/>}
+          {tab==="log" && <C35Log open={setOpenId} toast={toast}/>}
+          {tab==="qr" && <C35Qr toast={toast}/>}
+          {tab==="staff" && admin && <C35Staff toast={toast}/>}
+          {tab==="settings" && admin && <C35Settings toast={toast}/>}
+        </div>
+      </Card>
+      {openId && <C35Member id={openId} admin={admin} toast={toast} onClose={()=>setOpenId(null)} onChange={()=>setBump(b=>b+1)}/>}
+    </div>
+  );
+}
+
+function C35Today({open, toast}){
+  const [d, setD] = useState(null);
+  const load = ()=>c35Api("today").then(setD).catch(e=>{ setD({err:e.message}); });
+  useEffect(()=>{ load(); const t = setInterval(load, 30000); return ()=>clearInterval(t); }, []);
+  if(!d) return <Skeleton h={160}/>;
+  if(d.err) return <div style={{padding:"10px 12px", borderRadius:10, background:"var(--red-soft)", color:"var(--red)", fontSize:13}}>{d.err}</div>;
+  const tile = (label, value, sub, tone) => <div key={label} style={{flex:"1 1 140px", minWidth:0, padding:"12px 14px", border:"1px solid var(--border)", borderRadius:12}}>
+    <div style={loyHead}>{label}</div>
+    <div style={{fontSize:22, fontWeight:700, margin:"3px 0", color: tone==="bad" ? "var(--red)" : "var(--ink)"}}>{value}</div>
+    <div style={{fontSize:12, color:"var(--ink-mute)"}}>{sub}</div></div>;
+  const visitRow = v => <tr key={v.id} onClick={()=>v.memberId && open(v.memberId)} style={{cursor:"pointer", opacity: v.undone ? .5 : 1}}>
+    <td style={c35Td}>{c35When(v.at)}</td><td style={c35Td}><b>{v.code}</b> {v.name}</td><td style={c35Td}>{v.branch}</td><td style={c35Td}>#{v.receipt}</td>
+    <td style={{...c35Td, textAlign:"right"}}>{c35Gbp(v.subtotal)}</td><td style={c35Td}>{v.off ? C35_TAKE[v.take]+" −"+c35Gbp(v.off) : ""}</td>
+    <td style={{...c35Td, textAlign:"right"}}>+{c35N(v.earned)}</td><td style={c35Td}>{v.staff}{v.undone ? " · undone" : ""}{v.flagged ? <> {c35Pill("Over £500", "bad")}</> : null}</td></tr>;
+  const head = <tr><th style={c35Th}>When</th><th style={c35Th}>Member</th><th style={c35Th}>Branch</th><th style={c35Th}>Receipt</th><th style={{...c35Th, textAlign:"right"}}>Food & drink</th><th style={c35Th}>Taken off</th><th style={{...c35Th, textAlign:"right"}}>Earned</th><th style={c35Th}>Staff</th></tr>;
+  return (
+    <div style={{display:"flex", flexDirection:"column", gap:18}}>
+      {!d.open && <div style={{padding:"10px 12px", borderRadius:10, background:"var(--amber-soft)", color:"var(--amber)", fontSize:13}}>Club 35 is switched off in Settings: guests can't join and staff can't record visits.</div>}
+      <div style={{display:"flex", flexWrap:"wrap", gap:10}}>
+        {tile("Members", c35N(d.members), "+"+c35N(d.joins7)+" in 7 days · "+c35N(d.joins24h)+" in 24 h")}
+        {tile("Visits today", c35N(d.visitsToday), c35N(d.visits7)+" in 7 days")}
+        {tile("Koban given", c35Gbp(d.earned30), c35Gbp(d.earnedToday)+" today · 30 days")}
+        {tile("Koban used", c35Gbp(d.used30), c35Gbp(d.usedToday)+" today · 30 days")}
+        {tile("Still on cards", c35Gbp(d.owed), "what members could still use")}
+        {tile("Gold", c35N(d.gold), c35N(d.gold30)+" Gold 10% uses in 30 days")}
+        {tile("Flagged bills", c35N(d.flagged30), "over £500 · 30 days", d.flagged30 ? "bad" : null)}
+        {tile("Offers opt-in", c35N(d.marketing), d.members ? Math.round(d.marketing/d.members*100)+"% of members" : "—")}
+      </div>
+      <div>
+        <div style={{...loyHead, marginBottom:8}}>By branch · last 30 days</div>
+        <div style={{overflowX:"auto"}}><table style={{width:"100%", borderCollapse:"collapse"}}>
+          <thead><tr><th style={c35Th}>Branch</th><th style={{...c35Th, textAlign:"right"}}>Joined</th><th style={{...c35Th, textAlign:"right"}}>Visits</th><th style={{...c35Th, textAlign:"right"}}>Food & drink</th><th style={{...c35Th, textAlign:"right"}}>Koban given</th><th style={{...c35Th, textAlign:"right"}}>Koban used</th></tr></thead>
+          <tbody>{d.branches.map(b=><tr key={b.branch}><td style={c35Td}><b>{b.branch}</b></td><td style={{...c35Td, textAlign:"right"}}>{c35N(b.joins)}</td><td style={{...c35Td, textAlign:"right"}}>{c35N(b.visits)}</td>
+            <td style={{...c35Td, textAlign:"right"}}>{c35Gbp(b.sales)}</td><td style={{...c35Td, textAlign:"right"}}>{c35Gbp(b.earned)}</td><td style={{...c35Td, textAlign:"right"}}>{c35Gbp(b.used)}</td></tr>)}</tbody>
+        </table></div>
+      </div>
+      {d.flagged.length > 0 && <div>
+        <div style={{...loyHead, marginBottom:8, color:"var(--red)"}}>Flagged bills (over £500) — check these against the till</div>
+        <div style={{overflowX:"auto"}}><table style={{width:"100%", borderCollapse:"collapse"}}><thead>{head}</thead><tbody>{d.flagged.map(visitRow)}</tbody></table></div>
+      </div>}
+      <div>
+        <div style={{display:"flex", alignItems:"center", marginBottom:8}}><div style={{...loyHead, flex:1}}>Latest visits</div><Button size="sm" icon="refresh" onClick={load}>Refresh</Button></div>
+        {d.recent.length ? <div style={{overflowX:"auto"}}><table style={{width:"100%", borderCollapse:"collapse"}}><thead>{head}</thead><tbody>{d.recent.map(visitRow)}</tbody></table></div>
+          : <div style={{fontSize:13, color:"var(--ink-mute)"}}>No visits yet. Staff record them on the staff page: {d.base}/staff</div>}
+      </div>
+    </div>
+  );
+}
+
+function C35Members({open, toast}){
+  const [q, setQ] = useState("");
+  const [f, setF] = useState("");
+  const [res, setRes] = useState(null);
+  const load = useCallback((qq, ff)=>{ c35Api("members?q="+encodeURIComponent(qq||"")+"&status="+(ff||"")).then(setRes).catch(e=>setRes({members:[], total:0, err:e.message})); }, []);
+  useEffect(()=>{ const t = setTimeout(()=>load(q, f), 250); return ()=>clearTimeout(t); }, [q, f]);
+  return (
+    <div>
+      <div style={{display:"flex", gap:8, flexWrap:"wrap", marginBottom:12}}>
+        <input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search name, code (A4821), mobile or email" style={{...campInput, flex:"1 1 260px", width:"auto"}}/>
+        <Select value={f} onChange={setF} options={[{value:"", label:"All members"}, {value:"gold", label:"Gold"}, {value:"suspended", label:"Suspended"}]} style={{width:170}}/>
+        {res && res.members.length > 0 && <Button size="sm" icon="download" onClick={()=>c35Csv([["Code","Name","Mobile","Email","Branch","Tier","Koban","Status","Joined","Last visit","Offers"], ...res.members.map(m=>[m.codeShow, m.name, m.mobile, m.email, m.branch, m.tier, m.points, m.status, c35Day(m.joined), c35Day(m.lastVisit), m.marketing ? "yes" : "no"])], "club35-members.csv")}>CSV</Button>}
+      </div>
+      {!res ? <Skeleton h={120}/> : res.err ? <div style={{color:"var(--red)", fontSize:13}}>{res.err}</div> : !res.members.length ? <div style={{fontSize:13, color:"var(--ink-mute)", padding:"8px 0"}}>{q ? "No one matches." : "No members yet — share a join QR code."}</div> :
+      <div style={{overflowX:"auto"}}>
+        <div style={{fontSize:12, color:"var(--ink-mute)", marginBottom:6}}>{c35N(res.members.length)} shown · {c35N(res.total)} members in all</div>
+        <table style={{width:"100%", borderCollapse:"collapse"}}>
+          <thead><tr><th style={c35Th}>Code</th><th style={c35Th}>Name</th><th style={c35Th}>Mobile</th><th style={c35Th}>Branch</th><th style={{...c35Th, textAlign:"right"}}>Koban</th><th style={c35Th}>Joined</th><th style={c35Th}>Last visit</th><th style={c35Th}></th></tr></thead>
+          <tbody>{res.members.map(m=><tr key={m.id} onClick={()=>open(m.id)} style={{cursor:"pointer"}}>
+            <td style={{...c35Td, fontFamily:"var(--mono, monospace)", fontWeight:700}}>{m.codeShow}</td><td style={c35Td}>{m.name}</td><td style={c35Td}>{m.mobile}</td><td style={c35Td}>{m.branch}</td>
+            <td style={{...c35Td, textAlign:"right"}}>{c35N(m.points)}</td><td style={c35Td}>{c35Day(m.joined)}</td><td style={c35Td}>{c35Day(m.lastVisit)}</td>
+            <td style={c35Td}>{m.tier==="gold" && c35Pill("Gold", "gold")} {m.status==="suspended" && c35Pill("Suspended", "bad")}</td></tr>)}</tbody>
+        </table>
+      </div>}
+    </div>
+  );
+}
+
+function C35Member({id, admin, toast, onClose, onChange}){
+  const [d, setD] = useState(null);
+  const [view, setView] = useState("visits");
+  const [act, setAct] = useState(null); // {kind:"adjust"|"suspend"|"edit"|"gold"|"close", ...}
+  const [link, setLink] = useState("");
+  const [busy, setBusy] = useState(false);
+  const load = ()=>c35Api("member?id="+encodeURIComponent(id)).then(setD).catch(e=>setD({err:e.message}));
+  useEffect(()=>{ load(); }, [id]);
+  async function run(path, body, done){
+    setBusy(true);
+    try{ const r = await c35Api(path, {id, ...body}); toast(done); setAct(null); await load(); onChange && onChange(); return r; }
+    catch(e){ toast(e.message, "danger"); }
+    finally{ setBusy(false); }
+  }
+  const m = d && d.member;
+  return (
+    <Modal open onClose={onClose} width={760}>
+      <div style={{padding:"18px 20px"}}>
+        {!d ? <Skeleton h={200}/> : d.err ? <div style={{color:"var(--red)"}}>{d.err}</div> : <>
+          <div style={{display:"flex", gap:12, alignItems:"flex-start", flexWrap:"wrap"}}>
+            <div style={{flex:"1 1 260px", minWidth:0}}>
+              <div style={{display:"flex", gap:8, alignItems:"center", flexWrap:"wrap"}}>
+                <h2 style={{margin:0, fontSize:20}}>{(m.firstName+" "+m.lastName).trim() || "Deleted member"}</h2>
+                {m.tier==="gold" && c35Pill("Gold until "+c35Day(m.goldUntil), "gold")}
+                {m.status!=="active" && c35Pill(m.status==="suspended" ? "Suspended" : "Closed", "bad")}
+              </div>
+              <div style={{fontSize:13, color:"var(--ink-soft)", marginTop:4}}><b style={{fontFamily:"var(--mono, monospace)"}}>{m.codeShow}</b> · {m.mobile} · {m.email}</div>
+              <div style={{fontSize:12.5, color:"var(--ink-mute)", marginTop:4}}>Joined {c35Day(m.joined)} at {m.branch} (from {m.source||"—"}) · T&Cs {m.termsVersion||"—"} accepted {c35When(m.termsAt)} · offers {m.marketing ? "on" : "off"}{m.birthMonth ? " · birthday "+m.birthDay+"/"+m.birthMonth : ""}</div>
+              {m.note && <div style={{fontSize:12.5, marginTop:6, padding:"6px 10px", background:"var(--surface-2)", borderRadius:8}}>{m.note}</div>}
+            </div>
+            <div style={{textAlign:"right"}}>
+              <div style={{fontSize:26, fontWeight:700}}>{c35N(m.points)} <span style={{fontSize:13, color:"var(--ink-mute)", fontWeight:500}}>Koban · {c35Gbp(m.points)}</span></div>
+              <div style={{fontSize:12.5, color:"var(--ink-mute)"}}>Welcome left {c35N(m.welcomeLeft)}{m.welcomeLocked ? " (next visit)" : ""} · earned {c35N(m.earned)}</div>
+              <div style={{fontSize:12.5, color:"var(--ink-mute)"}}>12-month spend {c35Gbp(m.spend12)}{m.tier==="gold" ? " · 10% off left "+m.goldUsesLeft : " · "+c35Gbp(m.toGold)+" to Gold"}</div>
+            </div>
+          </div>
+          {admin && m.status!=="closed" && <div style={{display:"flex", gap:6, flexWrap:"wrap", marginTop:14}}>
+            {m.status==="active" && <Button size="sm" onClick={()=>setAct({kind:"adjust", points:"", reason:""})}>Adjust Koban</Button>}
+            {m.status==="active" && <Button size="sm" onClick={()=>setAct({kind:"gold", on: m.tier!=="gold", reason:""})}>{m.tier==="gold" ? "Remove Gold" : "Make Gold"}</Button>}
+            <Button size="sm" onClick={()=>setAct({kind:"edit", firstName:m.firstName, lastName:m.lastName, mobile:m.mobile, email:m.email, birthday:m.birthMonth ? m.birthDay+"/"+m.birthMonth : "", marketing:m.marketing, note:m.note})}>Edit details</Button>
+            {m.status==="active" && <Button size="sm" onClick={async()=>{ const r = await run("member/card-link", {}, "New card link ready"); if(r) setLink(r.url); }}>Open card on a phone</Button>}
+            {m.status==="active" ? <Button size="sm" onClick={()=>setAct({kind:"suspend", reason:""})} style={{color:"var(--red)"}}>Suspend</Button>
+              : <Button size="sm" onClick={()=>run("member/restore", {}, "Restored")}>Restore</Button>}
+            <ConfirmButton confirmLabel="Delete their details for good?" onConfirm={()=>run("member/close", {reason:"Deleted by a manager"}, "Account closed and details deleted")}>Delete</ConfirmButton>
+          </div>}
+          {link && <Card style={{padding:14, marginTop:12, border:"1px solid var(--accent)"}}><div style={{display:"flex", gap:14, alignItems:"center", flexWrap:"wrap"}}>
+            <LoyQr text={link}/><div style={{flex:"1 1 220px", fontSize:13, lineHeight:1.5}}>Ask {m.firstName} to scan this with their phone camera — their card opens there. Older links to their card stop working.<div style={{marginTop:8}}><Button size="sm" onClick={()=>loyCopy(link, "Card link", toast)}>Copy link</Button> <Button size="sm" variant="ghost" onClick={()=>setLink("")}>Done</Button></div></div></div></Card>}
+          {act && <Card style={{padding:14, marginTop:12}}>
+            {act.kind==="adjust" && <div style={{display:"grid", gridTemplateColumns:"140px 1fr", gap:10}}>
+              <Field label="Koban (+ or −)"><input value={act.points} onChange={e=>setAct({...act, points:e.target.value})} placeholder="e.g. 200 or -150" style={campInput}/></Field>
+              <Field label="Reason (goes in the log)"><input value={act.reason} onChange={e=>setAct({...act, reason:e.target.value})} placeholder="e.g. Missed visit 12 Dec, receipt 10482" style={campInput}/></Field></div>}
+            {act.kind==="gold" && <Field label={act.on ? "Why make them Gold? (goes in the log)" : "Remove Gold"}><input value={act.reason} onChange={e=>setAct({...act, reason:e.target.value})} placeholder={act.on ? "e.g. Team demo / spend before Club 35" : ""} style={campInput}/></Field>}
+            {act.kind==="suspend" && <Field label="Why suspend? Their Koban, Gold and draw entries are wiped."><input value={act.reason} onChange={e=>setAct({...act, reason:e.target.value})} placeholder="e.g. Duplicate account" style={campInput}/></Field>}
+            {act.kind==="edit" && <div style={{display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(200px, 1fr))", gap:10}}>
+              {[["firstName","First name"],["lastName","Last name"],["mobile","Mobile"],["email","Email"],["birthday","Birthday (DD/MM)"],["note","Note (managers only)"]].map(([k,l])=>
+                <Field key={k} label={l}><input value={act[k]||""} onChange={e=>setAct({...act, [k]:e.target.value})} style={campInput}/></Field>)}
+              <label style={{display:"flex", gap:8, alignItems:"center", fontSize:13}}><Toggle on={!!act.marketing} onChange={v=>setAct({...act, marketing:v})}/> Offers on</label></div>}
+            <div style={{display:"flex", gap:8, marginTop:12}}>
+              <Button size="sm" variant="primary" disabled={busy} onClick={()=>{
+                if(act.kind==="adjust") run("member/adjust", {points:+act.points, reason:act.reason}, "Koban adjusted");
+                if(act.kind==="gold") run("member/gold", {on:act.on, reason:act.reason}, act.on ? "They're Gold now" : "Gold removed");
+                if(act.kind==="suspend") run("member/suspend", {reason:act.reason}, "Suspended");
+                if(act.kind==="edit") run("member/update", act, "Details saved");
+              }}>{busy ? "Saving…" : "Save"}</Button>
+              <Button size="sm" variant="ghost" onClick={()=>setAct(null)}>Cancel</Button>
+            </div>
+          </Card>}
+          <div style={{display:"flex", gap:4, marginTop:16, borderBottom:"1px solid var(--border)"}}>
+            {[["visits","Visits", d.visits.length], ["ledger","Koban history", d.ledger.length], ["audit","Log", d.audit.length], ["draws","Draw entries", d.draws.length]].map(([k,l,c])=>
+              <button key={k} onClick={()=>setView(k)} style={{padding:"8px 10px", border:"none", background:"none", cursor:"pointer", fontSize:13, fontWeight:600, color:view===k ? "var(--ink)" : "var(--ink-mute)", borderBottom:"2px solid "+(view===k ? "var(--accent)" : "transparent"), marginBottom:-1}}>{l} <span style={{fontWeight:500, color:"var(--ink-mute)"}}>{c}</span></button>)}
+          </div>
+          <div style={{overflowX:"auto", maxHeight:320, overflowY:"auto"}}>
+            {view==="visits" && <table style={{width:"100%", borderCollapse:"collapse"}}><tbody>{d.visits.map(v=><tr key={v.id} style={{opacity:v.undone ? .5 : 1}}>
+              <td style={c35Td}>{c35When(v.at)}</td><td style={c35Td}>{v.branch} · #{v.receipt}</td><td style={{...c35Td, textAlign:"right"}}>{c35Gbp(v.subtotal)}</td>
+              <td style={c35Td}>{v.off ? C35_TAKE[v.take]+" −"+c35Gbp(v.off) : ""}</td><td style={{...c35Td, textAlign:"right"}}>+{c35N(v.earned)}</td>
+              <td style={c35Td}>{v.staff}{v.undone ? " · undone by "+v.undoneBy : ""} {v.flagged && c35Pill("Over £500", "bad")}</td></tr>)}
+              {!d.visits.length && <tr><td style={c35Td}>No visits yet.</td></tr>}</tbody></table>}
+            {view==="ledger" && <table style={{width:"100%", borderCollapse:"collapse"}}><tbody>{d.ledger.map((l, i)=><tr key={i}>
+              <td style={c35Td}>{c35When(l.at)}</td><td style={c35Td}>{l.kind}{l.welcome ? " (welcome)" : ""}</td><td style={{...c35Td, textAlign:"right", color:l.points<0 ? "var(--red)" : "var(--green)"}}>{l.points>0 ? "+" : ""}{c35N(l.points)}</td>
+              <td style={c35Td}>{l.note}</td><td style={c35Td}>{l.by}{l.branch ? " · "+l.branch : ""}</td></tr>)}</tbody></table>}
+            {view==="audit" && <table style={{width:"100%", borderCollapse:"collapse"}}><tbody>{d.audit.map(a=><tr key={a.id}>
+              <td style={c35Td}>{c35When(a.at)}</td><td style={c35Td}>{C35_ACTIONS[a.action] || a.action}</td><td style={c35Td}>{a.who} <span style={{color:"var(--ink-mute)"}}>({a.whoKind})</span></td>
+              <td style={c35Td}>{a.branch}{a.detail && a.detail.reason ? " · "+a.detail.reason : ""}{a.detail && a.detail.receipt ? " · #"+a.detail.receipt : ""}</td></tr>)}</tbody></table>}
+            {view==="draws" && <table style={{width:"100%", borderCollapse:"collapse"}}><tbody>{d.draws.map(x=><tr key={x.draw_id}><td style={c35Td}>{x.draw_id}</td><td style={c35Td}>{x.source}</td><td style={c35Td}>{c35When(x.created_at)}</td></tr>)}
+              {!d.draws.length && <tr><td style={c35Td}>No entries.</td></tr>}</tbody></table>}
+          </div>
+        </>}
+        <div style={{display:"flex", justifyContent:"flex-end", marginTop:14}}><Button size="sm" onClick={onClose}>Close</Button></div>
+      </div>
+    </Modal>
+  );
+}
+
+function C35Log({open, toast}){
+  const [f, setF] = useState({q:"", branch:"", from:"", to:"", action:""});
+  const [rows, setRows] = useState(null);
+  const load = ()=>{ const p = new URLSearchParams(Object.entries(f).filter(([,v])=>v)); c35Api("log?"+p.toString()).then(d=>setRows(d.rows)).catch(e=>{ setRows([]); toast(e.message, "danger"); }); };
+  useEffect(()=>{ const t = setTimeout(load, 300); return ()=>clearTimeout(t); }, [f]);
+  const detail = a => { const x = a.detail || {}; return [x.receipt && "#"+x.receipt, x.subtotal!=null && "£"+(x.subtotal/100).toFixed(2), x.off ? (C35_TAKE[x.take]||"")+" −£"+(x.off/100).toFixed(2) : "",
+    x.earned!=null && "+"+x.earned, x.points!=null && (x.points>0 ? "+" : "")+x.points+" Koban", x.reason, x.staff, x.device, x.flagged && "FLAGGED", x.changed && Object.keys(x.changed).join(", ")].filter(Boolean).join(" · "); };
+  return (
+    <div>
+      <div style={{display:"flex", gap:8, flexWrap:"wrap", marginBottom:12}}>
+        <input value={f.q} onChange={e=>setF({...f, q:e.target.value})} placeholder="Staff name, member code, receipt number or guest" style={{...campInput, flex:"1 1 240px", width:"auto"}}/>
+        <Select value={f.branch} onChange={v=>setF({...f, branch:v})} options={[{value:"", label:"All branches"}, ...CAMP_BRANCHES.map(b=>({value:b, label:b}))]} style={{width:150}}/>
+        <Select value={f.action} onChange={v=>setF({...f, action:v})} options={[{value:"", label:"Every action"}, ...Object.entries(C35_ACTIONS).map(([k,l])=>({value:k, label:l}))]} style={{width:170}}/>
+        <input type="date" value={f.from} onChange={e=>setF({...f, from:e.target.value})} style={{...campInput, width:150}} aria-label="From"/>
+        <input type="date" value={f.to} onChange={e=>setF({...f, to:e.target.value})} style={{...campInput, width:150}} aria-label="To"/>
+        {rows && rows.length > 0 && <Button size="sm" icon="download" onClick={()=>c35Csv([["When","Action","Who","Who type","Branch","Member","Name","Receipt","Details"], ...rows.map(a=>[c35When(a.at), C35_ACTIONS[a.action]||a.action, a.who, a.whoKind, a.branch, a.code, a.name, a.receipt, detail(a)])], "club35-log.csv")}>CSV</Button>}
+      </div>
+      <div style={{fontSize:12, color:"var(--ink-mute)", marginBottom:8}}>Every join, visit, undo and change, with who did it (staff PIN, manager or guest). Latest 500 matching.</div>
+      {!rows ? <Skeleton h={120}/> : !rows.length ? <div style={{fontSize:13, color:"var(--ink-mute)"}}>Nothing matches.</div> :
+      <div style={{overflowX:"auto"}}><table style={{width:"100%", borderCollapse:"collapse"}}>
+        <thead><tr><th style={c35Th}>When</th><th style={c35Th}>Action</th><th style={c35Th}>Who</th><th style={c35Th}>Branch</th><th style={c35Th}>Member</th><th style={c35Th}>Details</th></tr></thead>
+        <tbody>{rows.map(a=><tr key={a.id} onClick={()=>a.memberId && open(a.memberId)} style={{cursor:a.memberId ? "pointer" : "default"}}>
+          <td style={{...c35Td, whiteSpace:"nowrap"}}>{c35When(a.at)}</td><td style={c35Td}>{C35_ACTIONS[a.action] || a.action}</td><td style={c35Td}>{a.who} <span style={{color:"var(--ink-mute)", fontSize:11.5}}>{a.whoKind}</span></td>
+          <td style={c35Td}>{a.branch}</td><td style={c35Td}><b>{a.code}</b> {a.name}</td><td style={{...c35Td, color: a.detail && a.detail.flagged ? "var(--red)" : "inherit"}}>{detail(a)}</td></tr>)}</tbody>
+      </table></div>}
+    </div>
+  );
+}
+
+function C35Qr({toast}){
+  const [d, setD] = useState(null);
+  useEffect(()=>{ c35Api("links").then(setD).catch(e=>setD({err:e.message})); }, []);
+  if(!d) return <Skeleton h={160}/>;
+  if(d.err) return <div style={{color:"var(--red)", fontSize:13}}>{d.err}</div>;
+  return (
+    <div>
+      <div style={{fontSize:13, color:"var(--ink-soft)", marginBottom:14, lineHeight:1.5}}>One join QR per branch for table cards and posters. Guests scan it, the right Sanjugo is already picked, and they're a member in 30 seconds. Guest site: <a href={d.base} target="_blank" rel="noopener noreferrer" style={{color:"var(--accent)", fontWeight:600}}>{d.base.replace(/^https?:\/\//, "")}</a></div>
+      <div style={{display:"flex", gap:18, flexWrap:"wrap"}}>
+        {d.join.map(j=><div key={j.branch} style={{border:"1px solid var(--border)", borderRadius:12, padding:14, textAlign:"center", flex:"0 1 240px"}}>
+          <div style={{fontWeight:700, marginBottom:8}}>{j.branch} <span style={{color:"var(--ink-mute)", fontWeight:500}}>· codes start {j.letter}</span></div>
+          <LoyQr text={j.url} file={"club35-join-"+j.branch.toLowerCase()}/>
+          <div style={{marginTop:6}}><Button size="sm" onClick={()=>loyCopy(j.url, "Join link", toast)}>Copy link</Button></div>
+        </div>)}
+      </div>
+      <div style={{borderRadius:10, background:"var(--surface-2)", padding:"12px 14px", marginTop:16, fontSize:13, color:"var(--ink-soft)"}}>Staff page (works only on devices set up in Staff &amp; devices): <a href={d.staff} target="_blank" rel="noopener noreferrer" style={{color:"var(--accent)", fontWeight:600}}>{d.staff.replace(/^https?:\/\//, "")}</a></div>
+    </div>
+  );
+}
+
+function C35Staff({toast}){
+  const [d, setD] = useState(null);
+  const [form, setForm] = useState(null);
+  const [dform, setDform] = useState(null);
+  const [shown, setShown] = useState(null); // {name, pin} or {name, link}
+  const [busy, setBusy] = useState(false);
+  const load = ()=>c35Api("staff").then(setD).catch(e=>setD({err:e.message}));
+  useEffect(()=>{ load(); }, []);
+  async function go(path, body, after){
+    setBusy(true);
+    try{ const r = await c35Api(path, body); after && after(r); load(); }
+    catch(e){ toast(e.message, "danger"); }
+    setBusy(false);
+  }
+  if(!d) return <Skeleton h={160}/>;
+  if(d.err) return <div style={{color:"var(--red)", fontSize:13}}>{d.err}</div>;
+  const staff = d.staff || [], devices = d.devices || [];
+  return (
+    <div style={{display:"flex", flexDirection:"column", gap:20}}>
+      {shown && <Card style={{padding:16, border:"1px solid var(--accent)"}}>
+        {shown.pin ? <div style={{display:"flex", gap:16, alignItems:"center", flexWrap:"wrap"}}>
+          <div style={{fontSize:40, fontWeight:800, letterSpacing:".2em", fontFamily:"var(--mono, monospace)"}}>{shown.pin}</div>
+          <div style={{flex:"1 1 240px", fontSize:13, lineHeight:1.5}}><b>{shown.name}'s PIN.</b> It's shown only now — tell them in person. They type it on the staff page for every guest. Lost it? Reset it here.</div>
+          <Button size="sm" onClick={()=>setShown(null)}>Done</Button></div>
+        : <div style={{display:"flex", gap:16, alignItems:"center", flexWrap:"wrap"}}><LoyQr text={shown.link}/>
+          <div style={{flex:"1 1 240px", fontSize:13, lineHeight:1.5}}><b>Set-up link for {shown.name}.</b> On the device, scan this QR with the camera (or open the link there). It works once, for 7 days. Then add the page to the home screen.
+            <div style={{fontSize:12, color:"var(--ink-mute)", wordBreak:"break-all", margin:"6px 0"}}>{shown.link}</div>
+            <Button size="sm" onClick={()=>loyCopy(shown.link, "Set-up link", toast)}>Copy link</Button> <Button size="sm" variant="ghost" onClick={()=>setShown(null)}>Done</Button></div></div>}
+      </Card>}
+      <div>
+        <div style={{display:"flex", alignItems:"center", gap:10, marginBottom:4}}><div style={{...loyHead, flex:1}}>Staff PINs</div>
+          {!form && <Button size="sm" variant="primary" icon="plus" onClick={()=>setForm({name:"", branch:CAMP_BRANCHES[0]})}>Add staff</Button>}</div>
+        <div style={{fontSize:12.5, color:"var(--ink-mute)", marginBottom:10}}>Everyone who records visits gets their own 4-digit PIN, so every action in the log shows who did it.</div>
+        {form && <Card style={{padding:14, marginBottom:10}}><div style={{display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(200px, 1fr))", gap:10}}>
+          <Field label="Name"><input value={form.name} onChange={e=>setForm({...form, name:e.target.value})} placeholder="e.g. Mina K" style={campInput}/></Field>
+          <Field label="Home branch"><Select value={form.branch} onChange={v=>setForm({...form, branch:v})} options={CAMP_BRANCHES.map(b=>({value:b, label:b}))}/></Field></div>
+          <div style={{display:"flex", gap:8, marginTop:12}}><Button size="sm" variant="primary" disabled={busy || !form.name.trim()} onClick={()=>go("staff/add", form, r=>{ setShown({name:r.name, pin:r.pin}); setForm(null); })}>{busy ? "Saving…" : "Add and show PIN"}</Button>
+          <Button size="sm" variant="ghost" onClick={()=>setForm(null)}>Cancel</Button></div></Card>}
+        {!staff.length ? <div style={{fontSize:13, color:"var(--ink-mute)"}}>No staff yet.</div> : staff.map(s=>
+          <div key={s.id} style={{display:"flex", gap:10, alignItems:"center", padding:"9px 0", borderTop:"1px solid var(--border)", flexWrap:"wrap", opacity:s.active ? 1 : .55}}>
+            <div style={{flex:"1 1 200px"}}><b style={{fontSize:13.5}}>{s.name}</b> <span style={{color:"var(--ink-mute)", fontSize:13}}>· {s.branch || "any branch"}</span>
+              <div style={{fontSize:12, color:"var(--ink-mute)"}}>{s.active ? (s.last_used_at ? "Last used "+loyAgo(s.last_used_at) : "Not used yet") : "Switched off"}</div></div>
+            <Button size="sm" onClick={()=>go("staff/reset", {id:s.id}, r=>setShown({name:r.name, pin:r.pin}))}>{s.active ? "New PIN" : "Switch on with new PIN"}</Button>
+            {!!s.active && <ConfirmButton confirmLabel="Switch off?" onConfirm={()=>go("staff/off", {id:s.id}, ()=>toast(s.name+" switched off"))}>Switch off</ConfirmButton>}
+          </div>)}
+      </div>
+      <div>
+        <div style={{display:"flex", alignItems:"center", gap:10, marginBottom:4}}><div style={{...loyHead, flex:1}}>Staff phones and iPads</div>
+          {!dform && <Button size="sm" variant="primary" icon="plus" onClick={()=>setDform({name:"", branch:CAMP_BRANCHES[0]})}>Add device</Button>}</div>
+        <div style={{fontSize:12.5, color:"var(--ink-mute)", marginBottom:10}}>Each branch device is set up once with a link from here. Switch it off if it's lost.</div>
+        {dform && <Card style={{padding:14, marginBottom:10}}><div style={{display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(200px, 1fr))", gap:10}}>
+          <Field label="Device name"><input value={dform.name} onChange={e=>setDform({...dform, name:e.target.value})} placeholder="Host stand iPad" style={campInput}/></Field>
+          <Field label="Branch"><Select value={dform.branch} onChange={v=>setDform({...dform, branch:v})} options={CAMP_BRANCHES.map(b=>({value:b, label:b}))}/></Field></div>
+          <div style={{display:"flex", gap:8, marginTop:12}}><Button size="sm" variant="primary" disabled={busy || !dform.name.trim()} onClick={()=>go("devices/add", dform, r=>{ setShown({name:dform.name+" · "+dform.branch, link:r.link}); setDform(null); })}>{busy ? "Saving…" : "Make set-up link"}</Button>
+          <Button size="sm" variant="ghost" onClick={()=>setDform(null)}>Cancel</Button></div></Card>}
+        {!devices.length ? <div style={{fontSize:13, color:"var(--ink-mute)"}}>No devices yet — add one for each branch's host stand or till.</div> : devices.map(dv=>{
+          const st = dv.off ? ["Switched off", "var(--ink-mute)", "var(--surface-2)"] : dv.ready ? ["Ready", "var(--green)", "var(--green-soft)"] : dv.waiting ? ["Waiting for set-up", "var(--amber)", "var(--amber-soft)"] : ["Link expired", "var(--red)", "var(--red-soft)"];
+          return <div key={dv.id} style={{display:"flex", gap:10, alignItems:"center", padding:"9px 0", borderTop:"1px solid var(--border)", flexWrap:"wrap"}}>
+            <div style={{flex:"1 1 200px"}}><b style={{fontSize:13.5}}>{dv.name}</b> <span style={{color:"var(--ink-mute)", fontSize:13}}>· {dv.branch}</span>
+              <div style={{fontSize:12, color:"var(--ink-mute)"}}>{dv.ready ? "Last used "+loyAgo(dv.lastUsed) : "Added "+c35Day(dv.created)}</div></div>
+            <span style={{fontSize:11, fontWeight:700, padding:"2px 8px", borderRadius:99, background:st[2], color:st[1]}}>{st[0]}</span>
+            <Button size="sm" onClick={()=>go("devices/link", {id:dv.id}, r=>setShown({name:dv.name+" · "+dv.branch, link:r.link}))}>{dv.off ? "Switch back on" : "New set-up link"}</Button>
+            {!dv.off && <ConfirmButton confirmLabel="Switch off?" onConfirm={()=>go("devices/off", {id:dv.id}, ()=>toast(dv.name+" switched off"))}>Switch off</ConfirmButton>}
+          </div>; })}
+      </div>
+      <div style={{borderRadius:10, background:"var(--surface-2)", padding:"12px 14px"}}>
+        <div style={{...loyHead, marginBottom:6}}>How staff use it</div>
+        <ol style={{margin:0, paddingLeft:18, fontSize:13, lineHeight:1.6, color:"var(--ink-soft)"}}>
+          <li>When a table pays, ask: “Are you in Club 35?” Type your PIN on the staff page.</li>
+          <li>Scan the QR on their phone or Wallet pass — or type their code (A4821) or mobile.</li>
+          <li>Type the food and drink total (no service charge) and the till receipt number.</li>
+          <li>Taking something off? Pick Koban (£ amount) or Gold 10% (booked in advance), Confirm, then press the matching <b>Club 35</b> button on the till.</li>
+          <li>Next guest locks the page. Mistake? Undo works for 15 minutes; after that, a manager fixes it here.</li>
+        </ol>
+        <div style={{fontSize:12, color:"var(--ink-mute)", marginTop:8}}>Staff page: <a href={d.staffUrl} target="_blank" rel="noopener noreferrer" style={{color:"var(--accent)", fontWeight:600}}>{d.staffUrl.replace(/^https?:\/\//, "")}</a></div>
+      </div>
+    </div>
+  );
+}
+
+const C35_FIELDS = [
+  ["Joining", [["welcome","Welcome Koban","Koban"], ["welcomeCap","Welcome can take off up to","£"]]],
+  ["Earning", [["rate","Member earns per £1","Koban"], ["goldRate","Gold earns per £1","Koban"]]],
+  ["Using Koban", [["minBill","Smallest food and drink bill","£"], ["step","Steps of","£"], ["earnedCap","Earned Koban: most off a visit","£"], ["expiryMonths","Koban expire after no earn for","months"]]],
+  ["Gold", [["goldSpend","Eligible spend in 12 months","£"], ["goldMonths","Gold lasts","months"], ["goldUses","10% off uses a Gold year","uses"], ["goldPercent","Gold takes off","%"]]],
+  ["Checks", [["flagOver","Flag bills over","£"], ["undoMinutes","Staff can undo for","minutes"]]],
+];
+function C35Settings({toast}){
+  const [d, setD] = useState(null);
+  const [f, setF] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(()=>{ c35Api("settings").then(x=>{ setD(x); setF(x.rules); }).catch(e=>setD({err:e.message})); }, []);
+  if(!d) return <Skeleton h={200}/>;
+  if(d.err) return <div style={{color:"var(--red)", fontSize:13}}>{d.err}</div>;
+  async function save(){
+    setBusy(true);
+    try{ const r = await c35Api("settings/save", {rules:f}); setF(r.rules); setD({...d, rules:r.rules}); toast("Club 35 settings saved — the guest and staff pages use them now"); }
+    catch(e){ toast(e.message, "danger"); }
+    setBusy(false);
+  }
+  const dirty = JSON.stringify(f)!==JSON.stringify(d.rules);
+  return (
+    <div style={{display:"flex", flexDirection:"column", gap:16}}>
+      <div style={{display:"flex", gap:16, flexWrap:"wrap"}}>
+        <label style={{display:"flex", gap:10, alignItems:"center", fontSize:13.5}}><Toggle on={f.open} onChange={v=>setF({...f, open:v})}/> <span><b>Club 35 is on</b><br/><span style={{color:"var(--ink-mute)", fontSize:12.5}}>Off = no new sign-ups and no visits recorded</span></span></label>
+        <label style={{display:"flex", gap:10, alignItems:"center", fontSize:13.5}}><Toggle on={f.welcomeSameVisit} onChange={v=>setF({...f, welcomeSameVisit:v})}/> <span><b>Welcome usable on the joining day</b><br/><span style={{color:"var(--ink-mute)", fontSize:12.5}}>Off (agreed for now) = from their next visit. Letter 1 says same visit if £35+.</span></span></label>
+      </div>
+      {C35_FIELDS.map(([group, fields])=><div key={group}>
+        <div style={{...loyHead, marginBottom:8}}>{group}</div>
+        <div style={{display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(190px, 1fr))", gap:10}}>
+          {fields.map(([k, l, unit])=><Field key={k} label={l}><div style={{display:"flex", alignItems:"center", gap:6}}>
+            {unit==="£" && <span style={{color:"var(--ink-mute)"}}>£</span>}
+            <input type="number" min="0" step="any" value={f[k]} onChange={e=>setF({...f, [k]:e.target.value})} style={campInput}/>
+            {unit!=="£" && <span style={{color:"var(--ink-mute)", fontSize:12, whiteSpace:"nowrap"}}>{unit}</span>}</div>
+            {String(f[k])!==String(d.defaults[k]) && <div style={{fontSize:11, color:"var(--amber)", marginTop:2}}>Letter 1: {unit==="£" ? "£" : ""}{d.defaults[k]}</div>}</Field>)}
+        </div>
+      </div>)}
+      <div>
+        <div style={{...loyHead, marginBottom:8}}>Wording</div>
+        <Field label="Offers tick box on the join form"><input value={f.marketingText} onChange={e=>setF({...f, marketingText:e.target.value})} style={campInput}/></Field>
+        <div style={{display:"grid", gridTemplateColumns:"200px 1fr", gap:10, marginTop:10}}>
+          <Field label="Terms version"><input value={f.termsVersion} onChange={e=>setF({...f, termsVersion:e.target.value})} style={campInput}/></Field>
+          <div style={{fontSize:12.5, color:"var(--ink-mute)", alignSelf:"end", paddingBottom:8}}>Each new member's account stores the version they agreed to. Change it whenever the terms text changes.</div>
+        </div>
+        <Field label="Terms & Conditions (leave empty to show the Letter 3 draft built into the site)" style={{marginTop:10}}><textarea value={f.terms} onChange={e=>setF({...f, terms:e.target.value})} rows={6} style={{...campInput, fontFamily:"inherit"}}/></Field>
+        <Field label="Privacy Policy (leave empty to show the short placeholder)" style={{marginTop:10}}><textarea value={f.privacy} onChange={e=>setF({...f, privacy:e.target.value})} rows={6} style={{...campInput, fontFamily:"inherit"}}/></Field>
+      </div>
+      <div style={{display:"flex", gap:8, position:"sticky", bottom:0, background:"var(--surface)", padding:"10px 0"}}>
+        <Button variant="primary" disabled={busy || !dirty} onClick={save}>{busy ? "Saving…" : "Save settings"}</Button>
+        {dirty && <Button variant="ghost" onClick={()=>setF(d.rules)}>Undo changes</Button>}
+      </div>
     </div>
   );
 }
@@ -13836,9 +14251,9 @@ function App(){
     dashboard: user.role==="reviews" ? <ReviewsDashboard/> : <DashboardPage/>, reviews: <ReviewsPage/>, calendar: <ContentCalendarPage/>, queue: <ApprovalQueuePage key={state.queueTab||""}/>,
     create: <CreateContentPage key={JSON.stringify(state.createPrefill||{})}/>, published: <PublishedContentPage/>, analytics: <AnalyticsPage/>,
     team: <SettingsPage/>, settings: <SettingsPage/>, chat: <ChatPage/>, library: <LibraryPage key={state.libraryQuery||""}/>,
-    workspace: <WorkspacePage key={state.workspaceProject||""}/>, campaigns: <CampaignsPage/>, loyalty: <LoyaltyPage/>, engagement: <EngagementPage key={state.engagementTab||""}/>,
+    workspace: <WorkspacePage key={state.workspaceProject||""}/>, campaigns: <CampaignsPage/>, loyalty: <LoyaltyPage/>, club35: <Club35Page/>, engagement: <EngagementPage key={state.engagementTab||""}/>,
   };
-  const titles = {reviews:"Google Reviews", dashboard:"Sanjugo Dashboard", calendar:"Calendar", queue:"Approval Queue", create:"Create Content", published:"Published", analytics:"Analytics", team:"Team", settings:"Settings", chat:"Team Chat", library:"Content Library", workspace:"Workspace", campaigns:"Campaigns", loyalty:"Loyalty", engagement:"Engagement"};
+  const titles = {reviews:"Google Reviews", dashboard:"Sanjugo Dashboard", calendar:"Calendar", queue:"Approval Queue", create:"Create Content", published:"Published", analytics:"Analytics", team:"Team", settings:"Settings", chat:"Team Chat", library:"Content Library", workspace:"Workspace", campaigns:"Campaigns", loyalty:"Loyalty v1", club35:"Club 35", engagement:"Engagement"};
 
   if(state.lock) return <LockScreen lock={state.lock}/>;
   const accessOn = !!(state.me && state.me.accessEnabled);

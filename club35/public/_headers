@@ -1,0 +1,11 @@
+# Security headers for Club 35's pages.
+# Scripts only from this site and cdnjs (QR code maker and scanner); the camera is allowed for the staff scanner.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Strict-Transport-Security: max-age=31536000
+  Permissions-Policy: geolocation=(), microphone=(), payment=(), usb=(), camera=(self)
+/staff
+  X-Robots-Tag: noindex, nofollow

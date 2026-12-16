@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Club 35 · Staff</title>
+<meta name="theme-color" content="#110e0c">
+<meta name="apple-mobile-web-app-title" content="Club 35">
+<meta name="format-detection" content="telephone=no">
+<link rel="icon" href="/club-assets/logo.png">
+<!-- Club 35 staff page, on a branch phone or iPad. A manager sets the device up from Creator Studio → Club 35 → Staff & devices.
+     Every action needs the staff member's own 4-digit PIN; it locks after each guest and after a minute without use.
+     Staff scan a guest's QR (or type their code / mobile), type the food and drink total and the till receipt number,
+     choose what comes off (nothing, Koban or Gold 10%), confirm, and press the matching Club 35 button on the till. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js" integrity="sha512-pUhApVQtLbnpLtJn6DuzDD5o2xtmLJnJ7oBoMsBnzOkVkpqofGLGPaBJ6ayD2zQe3lCgCibhJBi4cj5wAxwVKA==" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
+<style>
+  @font-face{font-family:Outfit;font-style:normal;font-weight:100 900;font-display:swap;src:url(/club-assets/outfit-latin.woff2) format('woff2')}
+  @font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:100 800;font-display:swap;src:url(/club-assets/jetbrains-mono-latin.woff2) format('woff2')}
+  :root{ --bg:#F5F2EB; --paper:#fff; --ink:#1F1D1B; --soft:#5E5A55; --mute:#8A847C; --line:#E4DED3; --orange:#E35E26; --orange-dark:#B8481A; --night:#110e0c; --ok:#2F7D4F; --ok-soft:#E5F2E9; --bad:#B42318; --bad-soft:#FDECEA; --amber:#9A5B00; --amber-soft:#FFF4DB; --mono:"JetBrains Mono", ui-monospace, Menlo, monospace; }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; background:var(--bg); color:var(--ink); }
+  body{ font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; font-size:17px; line-height:1.45; -webkit-font-smoothing:antialiased; padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  header{ background:var(--night); color:#f4ede5; padding:10px 20px; display:flex; align-items:center; gap:12px; }
+  header img{ height:34px; width:auto; }
+  header b{ font-family:Outfit, system-ui, sans-serif; font-weight:500; font-size:14px; letter-spacing:.18em; text-transform:uppercase; color:#b5a698; }
+  header span{ font-size:14px; opacity:.75; margin-left:auto; text-align:right; }
+  main{ max-width:640px; margin:0 auto; padding:20px 18px 48px; }
+  h1{ font-family:Outfit, system-ui, sans-serif; font-size:28px; margin:0 0 4px; font-weight:600; letter-spacing:-.01em; }
+  h2{ font-size:12.5px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--mute); margin:26px 0 8px; }
+  p{ margin:0 0 10px; }
+  .box{ background:var(--paper); border:1px solid var(--line); border-radius:16px; padding:16px 18px; }
+  .muted{ color:var(--soft); }
+  .small{ font-size:14px; color:var(--mute); }
+  .num{ font-family:var(--mono); font-variant-numeric:tabular-nums; }
+  input{ font:inherit; font-size:22px; width:100%; padding:14px 16px; border:1.5px solid #CFC7BA; border-radius:14px; background:#fff; color:var(--ink); }
+  input:focus, button:focus-visible{ outline:3px solid rgba(227,94,38,.35); outline-offset:1px; border-color:var(--orange); }
+  button{ font:inherit; cursor:pointer; }
+  .btn{ border:none; border-radius:14px; background:var(--night); color:#f4ede5; font-size:18px; font-weight:600; padding:15px 20px; min-height:56px; }
+  .btn.orange{ background:var(--orange); color:#fff; }
+  .btn.ghost{ background:transparent; color:var(--ink); border:1.5px solid #CFC7BA; }
+  .btn.small{ font-size:15px; padding:9px 14px; min-height:44px; }
+  .btn.big{ font-size:21px; min-height:68px; }
+  .btn:disabled{ opacity:.45; cursor:default; }
+  .wide{ width:100%; }
+  .search{ display:flex; gap:10px; }
+  .search input{ flex:1; min-width:0; }
+  .item{ display:flex; align-items:center; gap:12px; width:100%; text-align:left; background:var(--paper); border:1px solid var(--line); border-radius:14px; padding:14px 16px; margin-top:8px; color:var(--ink); }
+  .item b{ font-size:19px; }
+  .item span{ color:var(--mute); font-size:15px; }
+  .item em{ margin-left:auto; font-style:normal; font-weight:700; white-space:nowrap; }
+  .err{ background:var(--bad-soft); color:var(--bad); border-radius:12px; padding:11px 14px; font-size:15.5px; margin-top:12px; }
+  .warn{ background:var(--amber-soft); color:var(--amber); border-radius:12px; padding:11px 14px; font-size:15.5px; margin-top:12px; }
+  .ok{ background:var(--ok-soft); color:var(--ok); border-radius:16px; padding:22px 18px; text-align:center; }
+  .ok b{ display:block; font-size:28px; }
+  .code{ font-family:var(--mono); font-size:46px; font-weight:600; letter-spacing:.06em; color:var(--ink); background:#fff; border:2px dashed var(--orange); border-radius:14px; padding:10px 14px; margin:10px auto 8px; display:inline-block; }
+  .pts{ font-size:46px; font-weight:700; line-height:1; letter-spacing:-.02em; text-align:right; }
+  .pts small{ display:block; font-size:15px; font-weight:500; color:var(--mute); letter-spacing:0; margin-top:6px; }
+  .rw{ display:flex; align-items:center; gap:12px; padding:12px 0; border-top:1px solid var(--line); }
+  .rw:first-child{ border-top:none; }
+  .rw .n{ flex:1; min-width:0; }
+  .rw .n div{ font-size:14px; color:var(--mute); }
+  .rw.off .n b{ color:var(--mute); font-weight:500; }
+  .calc{ font-size:16px; color:var(--soft); margin-top:8px; min-height:22px; }
+  .today .rw span{ flex:1; }
+  .void{ text-decoration:line-through; color:var(--mute); }
+  .back{ border:none; background:none; color:var(--orange-dark); font-size:16px; font-weight:600; padding:6px 0; margin-bottom:10px; }
+  .qr{ text-align:center; }
+  .qr img{ width:min(320px, 80vw); height:auto; image-rendering:pixelated; border-radius:12px; background:#fff; padding:10px; border:1px solid var(--line); }
+  .row2{ display:flex; gap:10px; flex-wrap:wrap; }
+  .row2 > *{ flex:1 1 200px; }
+  .chips{ display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  .chip{ border:1.5px solid #CFC7BA; background:#fff; border-radius:999px; padding:10px 16px; font-size:18px; font-weight:600; min-width:64px; font-family:var(--mono); }
+  .chip[aria-pressed="true"]{ border-color:var(--orange); background:var(--orange); color:#fff; }
+  .chip:disabled{ opacity:.3; cursor:default; }
+  .cam{ position:relative; background:#000; border-radius:16px; overflow:hidden; aspect-ratio:3/4; max-height:62vh; margin:0 auto; }
+  .cam video{ width:100%; height:100%; object-fit:cover; display:block; }
+  .cam i{ position:absolute; inset:18%; border:3px solid rgba(255,255,255,.85); border-radius:18px; box-shadow:0 0 0 999px rgba(0,0,0,.35); }
+</style>
+<style>
+  .pinwrap{ max-width:360px; margin:0 auto; text-align:center; }
+  .dots{ display:flex; justify-content:center; gap:16px; margin:18px 0 22px; }
+  .dots i{ width:18px; height:18px; border-radius:50%; border:2px solid var(--ink); display:block; }
+  .dots i.on{ background:var(--ink); }
+  .dots.bad i{ border-color:var(--bad); }
+  .pad{ display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; }
+  .pad button{ font-size:30px; font-weight:600; min-height:76px; border-radius:18px; border:1px solid var(--line); background:var(--paper); color:var(--ink); font-family:var(--mono); }
+  .pad button:active{ background:var(--line); }
+  .pad button.fn{ font-size:18px; font-family:inherit; background:transparent; border-color:transparent; color:var(--soft); }
+  .who{ display:flex; align-items:center; gap:10px; margin-bottom:14px; }
+  .who b{ flex:1; font-size:15px; color:var(--soft); font-weight:600; }
+  .seg{ display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-top:6px; }
+  .seg button{ border:1.5px solid #CFC7BA; background:#fff; border-radius:14px; padding:12px 8px; font-size:16.5px; font-weight:700; min-height:56px; color:var(--ink); }
+  .seg button[aria-pressed="true"]{ border-color:var(--orange); background:var(--orange); color:#fff; }
+  .seg button:disabled{ opacity:.35; }
+  .tags{ display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+  .tag{ font-size:14px; font-weight:600; border-radius:999px; padding:5px 11px; background:var(--line); color:var(--soft); }
+  .tag.ok{ background:var(--ok-soft); color:var(--ok); }
+  .tag.gold{ background:#F6EBD2; color:#7A5A12; }
+  .tag.wait{ background:var(--amber-soft); color:var(--amber); }
+  .lbl{ display:block; font-size:14px; color:var(--mute); font-weight:600; margin:14px 0 6px; }
+  .lbl:first-child{ margin-top:0; }
+  .preview{ background:var(--night); color:#f4ede5; border-radius:16px; padding:14px 18px; margin-top:16px; }
+  .preview .r{ display:flex; justify-content:space-between; gap:12px; padding:5px 0; font-size:17px; }
+  .preview .r b{ font-family:var(--mono); }
+  .preview .big b{ font-size:22px; color:#ffb48f; }
+  .till{ background:#fff; color:var(--ink); border:2px dashed var(--orange); border-radius:14px; padding:14px 16px; margin-top:14px; font-size:19px; line-height:1.4; text-align:center; }
+  .till b{ color:var(--orange-dark); }
+  .tick{ display:flex; gap:12px; align-items:center; font-size:17px; margin-top:12px; background:var(--amber-soft); color:var(--amber); border-radius:12px; padding:12px 14px; }
+  .tick input{ width:24px; height:24px; accent-color:var(--orange); flex:none; }
+  .gold-h{ color:#7A5A12; }
+  .rw .n div.flag{ color:var(--bad); }
+</style>
+</head>
+<body>
+<header><img src="/club-assets/logo.png" alt="Sanjugo"><b>Club 35 · Staff</b><span id="dev"></span></header>
+<main id="app" aria-live="polite"><p class="muted">Loading…</p></main>
+<script>
+(function(){
+  var app = document.getElementById("app"), devEl = document.getElementById("dev");
+  var KEY = "c35_staff_device";
+  var JSQR = "https://cdnjs.cloudflare.com/ajax/libs/jsqr/1.4.0/jsQR.min.js", JSQR_SRI = "sha512-km2iymd3n1jAWdN6++f1GnldlL9NWguUZjno1ipEzYzbY4pXjNh4LQ0/LuK8mCmi58kpGy6AmLS3xMhPdyGMFA==";
+  // state
+  var dev = null, rules = null, staff = null, pin = "", typed = "", today = [], view = "boot", results = null, member = null;
+  var msg = "", warn = "", busy = false, last = null, qrUrl = "", qrText = "", idle = null;
+  var F = null; // the bill being filled in: {bill, receipt, take, amount, booked, ask}
+
+  function saved(){ try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { return null; } }
+  function h(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]; }); }
+  function n(v){ return Math.round(+v || 0).toLocaleString("en-GB"); }
+  function gbp(p){ return "£" + ((+p || 0) / 100).toFixed(2); }
+  function u(){ return (rules && rules.unit) || "Koban"; }
+  function fullName(m){ return ((m.firstName || "") + " " + (m.lastName || "")).trim(); }
+  function pence(v){ var s = String(v == null ? "" : v).replace(/[£,\s]/g, ""); return /^\d+(\.\d{1,2})?$/.test(s) ? Math.round(parseFloat(s) * 100) : NaN; }
+  function $(id){ return document.getElementById(id); }
+
+  function api(path, body){
+    var s = saved(), hd = {"Content-Type": "application/json"};
+    if (s && s.token) hd["X-Device"] = s.token;
+    if (pin) hd["X-Pin"] = pin;
+    return fetch("/api/staff/" + path, {method: body ? "POST" : "GET", cache: "no-store", headers: hd, body: body ? JSON.stringify(body) : undefined})
+      .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){
+        if (!r.ok) { var e = new Error(d.error || "Something went wrong — try again."); e.code = d.code; throw e; }
+        return d; }); })
+      .catch(function(e){
+        if (e.code === "device_off") { try { localStorage.removeItem(KEY); } catch (x) {} dev = null; renderSetup(e.message); return new Promise(function(){}); }
+        if (e.code === "pin" && staff) { lock("Your PIN didn't work — type it again."); return new Promise(function(){}); }
+        throw e;
+      });
+  }
+
+  // Lock after 60 seconds untouched, so the next person can't act under someone else's PIN.
+  function poke(){ clearTimeout(idle); if (staff) idle = setTimeout(function(){ lock("Locked after a minute without use."); }, 60000); }
+  ["click", "keydown", "touchstart", "input"].forEach(function(t){ document.addEventListener(t, poke, {passive: true}); });
+
+  function renderSetup(problem){
+    stopScan(); view = "setup";
+    devEl.textContent = "";
+    app.innerHTML = "<h1>Set up this device</h1><p class='muted'>This page records Club 35 visits. It needs a set-up link from a manager.</p>" +
+      "<div class='box'><p><b>Manager:</b> open Creator Studio → Club 35 → Staff &amp; devices → Add device, then open the link it gives you on this phone or iPad.</p>" +
+      "<p class='small' style='margin:0'>Tip: add this page to the home screen afterwards, so staff open it with one tap.</p></div>" +
+      (problem ? "<div class='err'>" + h(problem) + "</div>" : "");
+  }
+  function setup(code){
+    app.innerHTML = "<p class='muted'>Setting up…</p>";
+    fetch("/api/staff/setup", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({code: code})})
+      .then(function(r){ return r.json().then(function(d){ if (!r.ok) throw new Error(d.error || "Set-up failed"); return d; }); })
+      .then(function(d){
+        try { localStorage.setItem(KEY, JSON.stringify({token: d.token, name: d.device.name, branch: d.device.branch})); } catch (e) {}
+        msg = "This device is ready: " + d.device.name + " · " + d.device.branch + ".";
+        load();
+      }).catch(function(e){ renderSetup(e.message); });
+  }
+  function load(){
+    api("me").then(function(d){ dev = d.device; rules = d.rules; devEl.textContent = dev.name + " · " + dev.branch; lock(); })
+      .catch(function(e){ app.innerHTML = "<div class='err'>" + h(e.message) + "</div><button class='btn wide' style='margin-top:12px' onclick='location.reload()'>Try again</button>"; });
+  }
+
+  /* PIN */
+  function lock(why){
+    stopScan(); clearTimeout(idle);
+    staff = null; pin = ""; typed = ""; member = null; results = null; F = null; last = null; view = "locked";
+    if (why) warn = why;
+    render();
+  }
+  function renderLock(){
+    app.innerHTML = "<div class='pinwrap'>" + (msg ? "<div class='ok' style='padding:12px;margin-bottom:12px;font-weight:600'>" + h(msg) + "</div>" : "") +
+      "<h1>Staff PIN</h1><p class='muted'>Type your 4-digit PIN. It's on every Club 35 action.</p>" +
+      "<div class='dots' id='dots'>" + [0,1,2,3].map(function(i){ return "<i class='" + (i < typed.length ? "on" : "") + "'></i>"; }).join("") + "</div>" +
+      "<div class='pad'>" + ["1","2","3","4","5","6","7","8","9","","0","⌫"].map(function(k){
+        return k === "" ? "<span></span>" : "<button type='button' class='" + (k === "⌫" ? "fn" : "") + "' data-k='" + k + "' aria-label='" + (k === "⌫" ? "Delete" : k) + "'>" + k + "</button>"; }).join("") + "</div>" +
+      (warn ? "<div class='err'>" + h(warn) + "</div>" : "") + "</div>";
+    msg = "";
+    app.querySelectorAll("[data-k]").forEach(function(b){ b.addEventListener("click", function(){ key(b.dataset.k); }); });
+  }
+  function key(k){
+    if (busy) return;
+    if (k === "⌫") typed = typed.slice(0, -1); else if (typed.length < 4) typed += k;
+    warn = "";
+    if (typed.length === 4) {
+      busy = true; pin = typed; renderLock();
+      var s = saved(), hd = {"Content-Type": "application/json", "X-Pin": pin}; if (s && s.token) hd["X-Device"] = s.token;
+      fetch("/api/staff/unlock", {method: "POST", headers: hd, body: "{}"}).then(function(r){ return r.json().then(function(d){ if (!r.ok) { var e = new Error(d.error || "That PIN isn't right."); e.code = d.code; throw e; } return d; }); })
+        .then(function(d){ busy = false; staff = d.staff; today = d.today || []; view = "home"; render(); poke(); })
+        .catch(function(e){ busy = false; pin = ""; typed = ""; warn = e.message; if (e.code === "device_off") { try { localStorage.removeItem(KEY); } catch (x) {} renderSetup(e.message); return; } renderLock(); var d = $("dots"); if (d) d.classList.add("bad"); });
+      return;
+    }
+    renderLock();
+  }
+  document.addEventListener("keydown", function(e){ if (view === "locked" && /^[0-9]$/.test(e.key)) key(e.key); else if (view === "locked" && e.key === "Backspace") key("⌫"); });
+
+  function bar(){ return "<div class='who'><b>" + h(staff.name) + " · " + h(dev.branch) + "</b><button class='btn ghost small' id='lockbtn'>Lock</button></div>"; }
+  function wireBar(){ var b = $("lockbtn"); if (b) b.addEventListener("click", function(){ lock(); }); }
+
+  function render(){
+    if (view === "locked") return renderLock();
+    if (view === "member") return renderMember();
+    if (view === "done") return renderDone();
+    if (view === "qr") return renderQr();
+    if (view === "scan") return renderScan();
+    var closed = !rules || !rules.open;
+    app.innerHTML = bar() +
+      (msg ? "<div class='ok' style='padding:12px;margin-bottom:16px;font-weight:600'>" + h(msg) + "</div>" : "") +
+      "<h1>Find a guest</h1>" +
+      (closed ? "<div class='warn'>Club 35 is switched off in Creator Studio → Club 35 → Settings. You can still look guests up.</div>" : "") +
+      "<button class='btn orange big wide' id='scan' style='margin-top:12px'>Scan their card</button>" +
+      "<p class='small' style='margin:16px 0 6px'>Or type their member code, mobile, or the last 4 digits of their mobile:</p>" +
+      "<form class='search' id='sf'><input id='q' type='search' autocomplete='off' autocapitalize='characters' spellcheck='false' placeholder='A4821 or 0123' aria-label='Member code or mobile'>" +
+      "<button class='btn' type='submit'" + (busy ? " disabled" : "") + ">Find</button></form>" +
+      (warn ? "<div class='err'>" + h(warn) + "</div>" : "") +
+      (results ? (results.length ? results.map(function(r, i){ return "<button class='item' data-i='" + i + "'><b>" + h(fullName(r)) + "</b><span>" + h(r.codeShow) + " · " + h(r.mobileEnd) + (r.status === "suspended" ? " · suspended" : "") + "</span><em>" + n(r.points) + " " + h(u()) + "</em></button>"; }).join("")
+        : "<div class='warn'>No member found. Check the code or number — or they can join now:</div>") : "") +
+      "<div class='row2' style='margin-top:18px'><button class='btn ghost' id='joinqr'>Not a member? Show the join QR</button></div>" +
+      (today.length ? "<h2>Today on this device</h2><div class='box today'>" + today.map(function(t){
+        var what = gbp(t.subtotal) + (t.off ? " · " + (t.take === "gold10" ? "Gold 10% " : u() + " ") + "−" + gbp(t.off) : "") + " · +" + n(t.earned);
+        return "<div class='rw'><div class='n'><b class='" + (t.undone ? "void" : "") + "'>" + h(t.name) + " · " + h(t.code ? t.code.slice(0, 1) + " " + t.code.slice(1) : "") + "</b>" +
+          "<div class='" + (t.flagged ? "flag" : "") + "'>#" + h(t.receipt) + " · " + what + " · " + h(t.time) + " · " + h(t.staff || "") + (t.undone ? " · undone" : "") + (t.flagged ? " · flagged" : "") + "</div></div>" +
+          (t.canUndo ? "<button class='btn ghost small' data-undo='" + h(t.id) + "'>Undo</button>" : "") + "</div>"; }).join("") + "</div>" : "");
+    msg = "";
+    wireBar();
+    var q = $("q");
+    $("sf").addEventListener("submit", function(ev){ ev.preventDefault(); var v = q.value.trim(); if (v) find(v); });
+    $("scan").addEventListener("click", startScan);
+    app.querySelectorAll("[data-i]").forEach(function(b){ b.addEventListener("click", function(){ open(results[+b.dataset.i].id); }); });
+    app.querySelectorAll("[data-undo]").forEach(function(b){ b.addEventListener("click", function(){ if (confirm("Undo this visit? Its " + u() + " come off their card.")) undo(b.dataset.undo); }); });
+    $("joinqr").addEventListener("click", function(){
+      var br = (rules.branches || []).filter(function(b){ return b.name === dev.branch; })[0];
+      showQr(location.origin + "/join?b=" + encodeURIComponent(dev.branch) + "&src=staff-" + (br ? br.letter.toLowerCase() : "x"), "Ask them to scan this with their phone camera and join. Then scan their new card here to add tonight's bill.");
+    });
+  }
+  function home(){
+    stopScan(); view = "home"; member = null; results = null; F = null; warn = ""; render();
+    if (staff) api("today").then(function(d){ today = d.today || []; if (view === "home") render(); }).catch(function(){});
+  }
+
+  function find(v){
+    busy = true; warn = "";
+    api("find?q=" + encodeURIComponent(v)).then(function(d){
+      busy = false; results = d.results;
+      if (results.length === 1) return open(results[0].id);
+      view = "home"; render();
+    }).catch(function(e){ busy = false; warn = e.message; results = null; view = "home"; render(); });
+  }
+  function open(id){
+    app.innerHTML = "<p class='muted'>Opening…</p>";
+    api("member?id=" + encodeURIComponent(id)).then(function(d){ member = d.member; view = "member"; F = {bill: "", receipt: "", take: "none", amount: 0, booked: false, ask: false}; warn = ""; render(); })
+      .catch(function(e){ warn = e.message; view = "home"; render(); });
+  }
+
+  /* camera scanner: the phone's own QR reader where there is one, otherwise jsQR */
+  var stream = null, raf = 0, detector = null, jsqrLoad = null;
+  var frame = document.createElement("canvas"), fx = frame.getContext("2d", {willReadFrequently: true});
+  function loadJsQR(){
+    if (window.jsQR) return Promise.resolve();
+    if (!jsqrLoad) jsqrLoad = new Promise(function(ok, no){
+      var s = document.createElement("script"); s.src = JSQR; s.integrity = JSQR_SRI; s.crossOrigin = "anonymous"; s.referrerPolicy = "no-referrer";
+      s.onload = function(){ window.jsQR ? ok() : no(new Error("no jsQR")); }; s.onerror = function(){ jsqrLoad = null; no(new Error("The scanner didn't load")); };
+      document.head.appendChild(s);
+    });
+    return jsqrLoad;
+  }
+  function renderScan(){
+    app.innerHTML = "<button class='back' id='back'>← Cancel</button><div class='cam'><video id='cam' playsinline muted autoplay></video><i></i></div>" +
+      "<p class='muted' style='text-align:center;margin-top:12px'>Point the camera at the QR code on their phone or Wallet pass.</p>";
+    $("back").addEventListener("click", home);
+  }
+  function startScan(){
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { warn = "This browser can't use the camera — type the code instead."; render(); return; }
+    view = "scan"; warn = ""; results = null; render();
+    var ready = ("BarcodeDetector" in window) && BarcodeDetector.getSupportedFormats
+      ? BarcodeDetector.getSupportedFormats().then(function(f){ if (f.indexOf("qr_code") >= 0) detector = new BarcodeDetector({formats: ["qr_code"]}); }).catch(function(){})
+      : Promise.resolve();
+    ready.then(function(){ return detector ? null : loadJsQR(); })
+      .then(function(){ return navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: "environment"}, width: {ideal: 1280}}, audio: false}); })
+      .then(function(s){
+        if (view !== "scan") { s.getTracks().forEach(function(t){ t.stop(); }); return; }
+        stream = s;
+        var video = $("cam"); video.srcObject = s;
+        return video.play().then(function(){ tick(); });
+      })
+      .catch(function(e){
+        stopScan(); view = "home";
+        warn = e && e.name === "NotAllowedError" ? "The camera is blocked for this page. Allow it in the browser's settings, or type the code." : "Couldn't start the camera — type the code instead.";
+        render();
+      });
+  }
+  function tick(){
+    if (view !== "scan" || !stream) return;
+    var video = $("cam");
+    if (video && video.readyState >= 2 && video.videoWidth) {
+      if (detector) {
+        detector.detect(video).then(function(codes){ if (codes && codes[0] && codes[0].rawValue) found(codes[0].rawValue); else raf = requestAnimationFrame(tick); })
+          .catch(function(){ raf = requestAnimationFrame(tick); });
+        return;
+      }
+      var sc = Math.min(1, 720 / Math.max(video.videoWidth, video.videoHeight));
+      frame.width = Math.round(video.videoWidth * sc); frame.height = Math.round(video.videoHeight * sc);
+      fx.drawImage(video, 0, 0, frame.width, frame.height);
+      var img = fx.getImageData(0, 0, frame.width, frame.height);
+      var r = window.jsQR(img.data, img.width, img.height, {inversionAttempts: "attemptBoth"});
+      if (r && r.data) { found(r.data); return; }
+    }
+    raf = requestAnimationFrame(tick);
+  }
+  function stopScan(){ cancelAnimationFrame(raf); if (stream) stream.getTracks().forEach(function(t){ t.stop(); }); stream = null; }
+  function found(text){ stopScan(); if (navigator.vibrate) navigator.vibrate(60); app.innerHTML = "<p class='muted'>Found — opening…</p>"; find(text); }
+  document.addEventListener("visibilitychange", function(){ if (document.hidden && view === "scan") home(); });
+
+  /* the bill: what comes off, what it earns — the server checks it all again */
+  function quote(){
+    var m = member, sub = pence(F.bill), q = {ok: false, sub: sub, off: 0, earn: 0, note: "", flagged: false, source: ""};
+    if (!(sub > 0)) { q.note = "Type the food and drink total."; return q; }
+    var minP = Math.round(rules.minBill * 100);
+    if (F.take === "koban") {
+      var a = F.amount;
+      if (sub < minP) { q.note = u() + " can be used on bills of £" + rules.minBill + "+ of food and drink."; return q; }
+      if (!a) { q.note = "Pick how much to take off."; return q; }
+      if (a > sub || a > m.maxOff) { q.note = "That's more than they can use."; return q; }
+      q.off = a; q.source = a <= m.welcomeAvail ? "welcome" : "earned";
+    } else if (F.take === "gold10") {
+      if (!F.booked) { q.note = "Tick to confirm it was booked in advance."; return q; }
+      q.off = Math.floor(sub * rules.goldPercent / 100);
+    }
+    q.earn = Math.floor((sub - q.off) / 100 * m.rate + 1e-9);
+    q.flagged = sub > rules.flagOver * 100;
+    q.ok = true;
+    return q;
+  }
+  function renderMember(){
+    var m = member, gold = m.tier === "gold", closed = !rules.open;
+    var tags = [];
+    if (gold) tags.push("<span class='tag gold'>Gold · 10% off " + m.goldUsesLeft + " left</span>");
+    if (m.welcomeLeft > 0) tags.push(m.welcomeLocked ? "<span class='tag wait'>Welcome £" + Math.min(m.welcomeLeft / 100, rules.welcomeCap) + " · from next visit</span>" : "<span class='tag ok'>Welcome " + gbp(m.welcomeAvail) + " ready</span>");
+    if (m.earnedAvail > 0) tags.push("<span class='tag ok'>Can use up to " + gbp(m.earnedAvail) + "</span>");
+    if (m.visitsToday) tags.push("<span class='tag wait'>Already " + m.visitsToday + " visit" + (m.visitsToday > 1 ? "s" : "") + " today</span>");
+    var q = quote(), minP = Math.round(rules.minBill * 100), sub = pence(F.bill);
+    var chips = [];
+    for (var a = rules.step * 100; a <= m.maxOff; a += rules.step * 100) chips.push(a);
+    var takeTill = F.take === "koban" ? "Club 35 Koban" : F.take === "gold10" ? "Club 35 Gold 10%" : "";
+    app.innerHTML = bar() +
+      "<button class='back' id='back'>← Find another guest</button>" +
+      "<div class='box'><div style='display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap'><div style='flex:1;min-width:0'><h1 class='" + (gold ? "gold-h" : "") + "'>" + h(fullName(m)) + "</h1>" +
+      "<div class='small'><span class='num'>" + h(m.codeShow) + "</span> · " + h(m.mobile) + " · " + (m.visits ? n(m.visits) + (m.visits === 1 ? " visit" : " visits") : "first visit") + (m.branch ? " · joined at " + h(m.branch) : "") + "</div></div>" +
+      "<div class='pts'>" + n(m.points) + "<small>" + h(u()) + " · " + gbp(m.worth) + "</small></div></div>" +
+      (tags.length ? "<div class='tags'>" + tags.join("") + "</div>" : "") + "</div>" +
+      (warn ? "<div class='err'>" + h(warn) + "</div>" : "") +
+      (closed ? "<div class='warn'>Club 35 is switched off in Settings.</div>" :
+      "<h2>Tonight's bill</h2><div class='box'>" +
+        "<label class='lbl' for='bill'>Food and drink total, £ (before service charge)</label>" +
+        "<input id='bill' type='text' inputmode='decimal' autocomplete='off' placeholder='0.00' value='" + h(F.bill) + "'>" +
+        "<label class='lbl' for='rcpt'>Receipt number (from the till)</label>" +
+        "<input id='rcpt' type='text' inputmode='numeric' autocomplete='off' autocapitalize='characters' placeholder='e.g. 10482' value='" + h(F.receipt) + "'>" +
+        "<span class='lbl'>Take anything off?</span>" +
+        "<div class='seg'><button data-take='none' aria-pressed='" + (F.take === "none") + "'>Nothing</button>" +
+        "<button data-take='koban' aria-pressed='" + (F.take === "koban") + "'" + (m.maxOff > 0 ? "" : " disabled") + ">" + h(u()) + "</button>" +
+        "<button data-take='gold10' aria-pressed='" + (F.take === "gold10") + "'" + (gold && m.goldUsesLeft > 0 ? "" : " disabled") + ">Gold 10%</button></div>" +
+        (F.take === "koban" ? "<div class='chips'>" + chips.map(function(a){ return "<button class='chip' data-amt='" + a + "' aria-pressed='" + (F.amount === a) + "'" + (sub >= minP && a <= sub ? "" : " disabled") + ">£" + (a / 100) + "</button>"; }).join("") + "</div>" +
+          "<p class='small' style='margin:8px 0 0'>" + (m.welcomeAvail ? "Up to " + gbp(m.welcomeAvail) + " comes from the welcome bonus. " : "") + "Bills from £" + rules.minBill + " · one redemption per visit · not with other offers.</p>" : "") +
+        (F.take === "gold10" ? "<label class='tick'><input type='checkbox' id='booked'" + (F.booked ? " checked" : "") + "> Booked in advance (Gold 10% only on booked visits)</label>" : "") +
+        "<div class='preview' id='pv'>" + previewHtml(q, takeTill) + "</div>" +
+        (F.ask ? "<div class='warn'>Check: receipt <b>" + h(F.receipt) + "</b>, " + gbp(q.sub) + " food and drink" + (q.off ? ", <b>" + gbp(q.off) + " off</b>" : "") + ", earns <b>" + n(q.earn) + " " + h(u()) + "</b>.</div>" +
+            "<div class='row2' style='margin-top:10px'><button class='btn ghost' id='nogo'>Back</button><button class='btn orange' id='go'>Yes, record it</button></div>"
+          : "<button class='btn orange big wide' id='ask' style='margin-top:14px'" + (q.ok && F.receipt.trim() ? "" : " disabled") + ">Confirm</button>") +
+      "</div>") +
+      "<div class='row2' style='margin-top:18px'><button class='btn ghost' id='cardqr'>Open their card on their phone</button></div>";
+    wireBar();
+    $("back").addEventListener("click", home);
+    var bill = $("bill"), rc = $("rcpt");
+    if (bill) {
+      var upd = function(){ F.bill = bill.value; F.receipt = rc.value; F.ask = false; var q2 = quote(); $("pv").innerHTML = previewHtml(q2, takeTill); var ask = $("ask"); if (ask) ask.disabled = !(q2.ok && F.receipt.trim());
+        app.querySelectorAll("[data-amt]").forEach(function(c){ var a2 = +c.dataset.amt, s2 = pence(F.bill); c.disabled = !(s2 >= minP && a2 <= s2); }); };
+      bill.addEventListener("input", upd); rc.addEventListener("input", upd);
+      bill.addEventListener("change", function(){ if (F.take === "koban") renderMember(); });
+      app.querySelectorAll("[data-take]").forEach(function(b){ b.addEventListener("click", function(){ F.take = b.dataset.take; F.amount = 0; F.booked = false; F.ask = false; renderMember(); }); });
+      app.querySelectorAll("[data-amt]").forEach(function(b){ b.addEventListener("click", function(){ F.amount = +b.dataset.amt; F.ask = false; renderMember(); }); });
+      var bk = $("booked"); if (bk) bk.addEventListener("change", function(){ F.booked = bk.checked; F.ask = false; renderMember(); });
+      var ask = $("ask"); if (ask) ask.addEventListener("click", function(){ F.ask = true; renderMember(); });
+      var nogo = $("nogo"); if (nogo) nogo.addEventListener("click", function(){ F.ask = false; renderMember(); });
+      var go = $("go"); if (go) go.addEventListener("click", record);
+    }
+    $("cardqr").addEventListener("click", function(){
+      if (!confirm("Open " + m.firstName + "'s card on their phone? Any older link to their card stops working.")) return;
+      api("card-link", {id: m.id}).then(function(d){ showQr(d.url, "Ask " + m.firstName + " to scan this with their phone camera. Their card opens there."); })
+        .catch(function(e){ warn = e.message; renderMember(); });
+    });
+  }
+  function previewHtml(q, takeTill){
+    if (!q.ok) return "<div class='r'><span>" + h(q.note) + "</span></div>";
+    return (q.off ? "<div class='r'><span>Take off (till: " + h(takeTill) + ")</span><b>−" + gbp(q.off) + "</b></div>" : "") +
+      "<div class='r'><span>Food and drink to pay</span><b>" + gbp(q.sub - q.off) + "</b></div>" +
+      "<div class='r big'><span>Earns</span><b>+" + n(q.earn) + " " + h(u()) + "</b></div>" +
+      (q.flagged ? "<div class='r'><span style='color:#ffb48f'>Over £" + rules.flagOver + " — it will be flagged for a manager to check.</span></div>" : "");
+  }
+  function record(){
+    if (busy) return; busy = true;
+    var go = $("go"); if (go) { go.disabled = true; go.textContent = "Saving…"; }
+    api("visit", {id: member.id, subtotal: F.bill, receipt: F.receipt, take: F.take, amount: F.amount, booked: F.booked}).then(function(d){
+      busy = false; last = d; member = d.member; view = "done"; warn = ""; render();
+    }).catch(function(e){ busy = false; F.ask = false; warn = e.message; renderMember(); window.scrollTo(0, 0); });
+  }
+  function renderDone(){
+    var v = last.visit, m = last.member;
+    app.innerHTML = bar() +
+      "<div class='ok'><b>+" + n(v.earned) + " " + h(u()) + "</b><div style='margin-top:6px;font-size:17px'>" + h(m.firstName) + " now has " + n(m.points) + " " + h(u()) + " (" + gbp(m.worth) + ")</div></div>" +
+      (v.off ? "<div class='till'>On the till, press <b>" + (v.take === "gold10" ? "Club 35 Gold 10%" : "Club 35 Koban") + "</b> and take <b>" + gbp(v.off) + "</b> off.<br><span class='small'>Receipt " + h(v.receipt) + "</span></div>" : "<p class='muted' style='margin-top:12px'>Nothing to change on the till. Receipt " + h(v.receipt) + ".</p>") +
+      (v.goldUp ? "<div class='ok' style='margin-top:12px;background:#F6EBD2;color:#7A5A12'><b style='font-size:22px'>They're Gold now</b>Tell them: 2 " + h(u()) + " per £1 and two 10% off visits this year.</div>" : "") +
+      (v.flagged ? "<div class='warn'>Over £" + rules.flagOver + ": recorded and flagged for a manager to check.</div>" : "") +
+      "<div class='row2' style='margin-top:16px'><button class='btn orange' id='next'>Next guest</button><button class='btn ghost' id='und'>Undo</button></div>" +
+      "<p class='small' style='margin-top:10px'>Next guest locks the page — the next person types their own PIN. Undo works for " + rules.undoMinutes + " minutes.</p>";
+    wireBar();
+    $("next").addEventListener("click", function(){ lock(); });
+    $("und").addEventListener("click", function(){ if (confirm("Undo this visit?")) undo(v.id); });
+  }
+  function undo(id){
+    if (busy) return; busy = true;
+    api("undo", {visit: id}).then(function(d){ busy = false; today = d.today || today; msg = "Undone."; home(); })
+      .catch(function(e){ busy = false; warn = e.message; view = "home"; results = null; render(); });
+  }
+  function showQr(url, text){ stopScan(); qrUrl = url; qrText = text; view = "qr"; render(); }
+  function renderQr(){
+    var img = "";
+    try { img = new QRious({value: qrUrl, size: 600, level: "M"}).toDataURL(); } catch (e) {}
+    app.innerHTML = bar() + "<button class='back' id='back'>← Back</button><div class='box qr'>" +
+      (img ? "<img alt='QR code' src='" + img + "'>" : "<div class='err'>Couldn't draw the QR code — check the internet connection.</div>") +
+      "<p style='margin-top:14px;font-size:18px'>" + h(qrText) + "</p></div>";
+    wireBar();
+    $("back").addEventListener("click", function(){ view = member ? "member" : "home"; render(); });
+  }
+  var sm = location.hash.match(/setup=([\w-]{20,})/);
+  if (sm) { history.replaceState(null, "", location.pathname); setup(sm[1]); }
+  else if (saved()) load();
+  else renderSetup();
+})();
+</script>
+</body>
+</html>

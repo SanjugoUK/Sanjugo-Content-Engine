@@ -36,3 +36,9 @@ bucket_name = "contentflow-media"
 # Cloudflare Workers AI — powers the "AI Dev +" Team Chat assistant when no Claude key is set (free daily allowance).
 [ai]
 binding = "AI"
+
+# Club 35 loyalty card — its own app (club35/ folder, deployed separately). Creator Studio → Club 35 talks to it here.
+[[services]]
+binding = "CLUB35"
+service = "sanjugo-club35"
+entrypoint = "AdminApi"

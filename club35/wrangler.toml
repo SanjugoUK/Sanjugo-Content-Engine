@@ -1,0 +1,23 @@
+# Sanjugo · Club 35 — its own Cloudflare app (Worker + D1), separate from Creator Studio.
+# Guests: / (join, My Card)   Staff: /staff   Managers: Creator Studio → Club 35 (service binding to AdminApi).
+# Deploy from this folder:  npx wrangler deploy
+name = "sanjugo-club35"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+workers_dev = true
+
+[vars]
+# Where guests and staff open Club 35. Change to https://club35.sanjugo.co.uk once the domain points at Cloudflare.
+PUBLIC_URL = "https://sanjugo-club35.rapid-dust-8baf.workers.dev"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "club35-db"
+database_id = "c6489cca-3529-4ade-a640-a86e8b633a19"
+
+# Secrets (set with: npx wrangler secret put PIN_PEPPER) — never in this file:
+#   PIN_PEPPER  random text used to scramble staff PINs

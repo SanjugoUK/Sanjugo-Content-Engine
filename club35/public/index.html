@@ -1,0 +1,1304 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sanjugo · Club 35</title>  <meta name="description" content="Sanjugo · Club 35 — our free loyalty club. Join in 30 seconds, earn Koban on every visit and use them on your bill."><meta name="theme-color" content="#110e0c"><link rel="icon" href="/club-assets/logo.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<style>
+@font-face{font-family:Outfit;font-style:normal;font-weight:100 900;font-display:swap;src:url(/club-assets/outfit-latin.woff2) format('woff2')}
+@font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url(/club-assets/inter-latin.woff2) format('woff2')}
+@font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:100 800;font-display:swap;src:url(/club-assets/jetbrains-mono-latin.woff2) format('woff2')}
+ /* Layout: dark, wood-and-ember brand world; wide hero with photo + floating card; sections on a 1120px column; member area as a two-column dashboard. Single committed dark look. */ :root{ color-scheme: dark; --ink:#110e0c; --surface:#1a1613; --surface-2:#231d19; --line:#3a3029; --line-soft:#2b241f; --fg:#f4ede5; --muted:#b5a698; --faint:#857669; --ember:#e35f27; --ember-hi:#f27a45; --ember-soft:rgba(227,95,39,.14); --silver:#c3c8cd; --gold:#d3ac62; --good:#6fbf8a; --display:"Outfit", ui-sans-serif, system-ui, sans-serif; --body:"Inter", ui-sans-serif, system-ui, -apple-system, sans-serif; --mono:"JetBrains Mono", ui-monospace, Menlo, monospace; --r:14px; }
+ *{box-sizing:border-box}
+ [hidden]{display:none!important}
+ html,body{margin:0;background:var(--ink);color:var(--fg);font-family:var(--body);font-size:16px;line-height:1.55;-webkit-font-smoothing:antialiased}
+ img{max-width:100%;display:block}
+ a{color:inherit}
+ h1,h2,h3{font-family:var(--display);margin:0;line-height:1.1;text-wrap:balance;letter-spacing:-.01em}
+ p{margin:0}
+ button,input,select{font:inherit;color:inherit}
+ :focus-visible{outline:2px solid var(--ember-hi);outline-offset:3px;border-radius:6px}
+ .wrap{max-width:1120px;margin:0 auto;padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px))}
+ .eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--ember-hi)}
+ .muted{color:var(--muted)}
+ .num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+ /* prototype band */ .proto{background:var(--ember);color:#1a0c05;font-size:13px;font-weight:600;text-align:center;padding:7px 16px}
+ /* header */ header.site{position:sticky;top:0;z-index:20;background:rgba(17,14,12,.86);backdrop-filter:blur(10px);border-bottom:1px solid var(--line-soft)}
+ .nav{display:flex;align-items:center;gap:20px;height:72px}
+ .brand{display:flex;align-items:center;gap:12px;text-decoration:none}
+ .brand img{height:48px;width:auto}
+ .brand span{font-family:var(--display);font-weight:500;font-size:15px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);border-left:1px solid var(--line);padding-left:12px}
+ .nav nav{margin-left:auto;display:flex;align-items:center;gap:6px}
+ .nav nav a{text-decoration:none;font-size:14px;color:var(--muted);padding:8px 12px;border-radius:8px}
+ .nav nav a:hover,.nav nav a[aria-current="page"]{color:var(--fg);background:var(--surface)}
+ .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:999px;padding:12px 22px;font-weight:600;font-size:15px;cursor:pointer;text-decoration:none;transition:background .15s, transform .15s}
+ .btn-primary{background:var(--ember);color:#fff}
+ .btn-primary:hover{background:var(--ember-hi)}
+ .btn-ghost{background:transparent;color:var(--fg);border:1px solid var(--line)}
+ .btn-ghost:hover{border-color:var(--muted)}
+ .btn-sm{padding:8px 16px;font-size:14px}
+ .nav .btn{margin-left:6px}
+ @media (max-width:760px){.nav nav a.hide-sm{display:none}
+.brand span{display:none}
+.brand img{height:40px}
+}
+ main{min-height:70vh}
+ section{padding-block:72px}
+ .view{display:none}
+ .view.on{display:block}
+ /* hero */ .hero{position:relative;overflow:hidden;padding-block:0}
+ .hero-grid{display:grid;grid-template-columns:1.05fr 1fr;gap:48px;align-items:center;padding-block:64px 80px}
+ .hero h1{font-size:clamp(40px,6vw,68px);font-weight:600}
+ .hero h1 em{font-style:normal;color:var(--ember-hi)}
+ .hero .lede{font-size:19px;color:var(--muted);margin-top:18px;max-width:30ch}
+ .hero .ctas{display:flex;gap:12px;flex-wrap:wrap;margin-top:30px}
+ .launch{display:inline-flex;align-items:center;gap:10px;background:var(--ember-soft);border:1px solid rgba(227,95,39,.4);color:var(--fg);border-radius:999px;padding:6px 14px 6px 8px;font-size:14px;margin-bottom:22px}
+ .launch b{background:var(--ember);color:#fff;border-radius:999px;padding:2px 10px;font-size:12px;letter-spacing:.06em}
+ .counter{margin-top:26px;max-width:380px}
+ .counter .bar{height:6px;border-radius:99px;background:var(--surface-2);overflow:hidden;margin-top:8px}
+ .counter .bar i{display:block;height:100%;width:37%;background:var(--ember)}
+ .counter small{color:var(--faint);font-size:13px}
+ .hero-visual{position:relative;min-height:520px}
+ .hero-photo{position:absolute;inset:0;border-radius:24px;overflow:hidden}
+ .hero-photo img{width:100%;height:100%;object-fit:cover}
+ .hero-photo::after{content:"";position:absolute;inset:0;background:linear-gradient(200deg,rgba(17,14,12,0) 40%,rgba(17,14,12,.75))}
+ .hero-visual .mcard{position:absolute;left:-36px;bottom:-28px;width:min(360px,80%);transform:rotate(-4deg);box-shadow:0 30px 60px rgba(0,0,0,.55)}
+ @media (max-width:900px){.hero-grid{grid-template-columns:1fr}
+.hero-visual{min-height:380px}
+.hero-visual .mcard{left:12px;bottom:-20px}
+}
+ /* member card component */ .mcard{position:relative;border-radius:20px;padding:22px 22px 20px;color:#fff;overflow:hidden;aspect-ratio:1.586/1;display:flex;flex-direction:column; background:radial-gradient(120% 140% at 100% 0%, #3a2318 0%, #1d1512 45%, #120d0b 100%);border:1px solid rgba(255,255,255,.08)}
+ .mcard::before{content:"";position:absolute;right:-60px;top:-40px;width:240px;height:240px;background:url(/club-assets/logo.png) center/contain no-repeat;opacity:.08;filter:grayscale(1) brightness(3)}
+ .mcard.silver{background:radial-gradient(120% 140% at 100% 0%, #4a4f55 0%, #24272a 50%, #141618 100%)}
+ .mcard.gold{background:radial-gradient(120% 140% at 100% 0%, #6b5122 0%, #2e2414 50%, #15110a 100%)}
+ .mcard .top{display:flex;justify-content:space-between;align-items:flex-start}
+ .mcard .top img{height:44px;width:auto}
+ .tier{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:4px 10px}
+ .mcard .bal{margin-top:auto}
+ .mcard .bal .pts{font-family:var(--display);font-size:34px;font-weight:600;line-height:1}
+ .mcard .bal .gbp{font-family:var(--mono);font-size:14px;color:rgba(255,255,255,.7);margin-top:4px}
+ .mcard .who{display:flex;justify-content:space-between;align-items:flex-end;margin-top:14px;font-size:13px;color:rgba(255,255,255,.75)}
+ .mcard .who b{display:block;color:#fff;font-size:15px;font-weight:600}
+ .mcard .stripe{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--ember)}
+ .mcard.gold .stripe{background:var(--gold)}
+ .mcard.silver .stripe{background:var(--silver)}
+ /* steps */ .sec-head{display:grid;gap:12px;margin-bottom:40px;max-width:640px}
+ .sec-head h2{font-size:clamp(30px,4vw,44px);font-weight:600}
+ .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+ .step{background:var(--surface);border:1px solid var(--line-soft);border-radius:var(--r);padding:26px;display:grid;gap:10px;align-content:start}
+ .step .n{font-family:var(--mono);color:var(--ember-hi);font-size:13px}
+ .step h3{font-size:22px;font-weight:600}
+ .step p{color:var(--muted);font-size:15px}
+ @media (max-width:820px){.steps{grid-template-columns:1fr}
+}
+ .math{margin-top:24px;display:flex;flex-wrap:wrap;align-items:center;gap:14px 22px;background:var(--surface-2);border-radius:var(--r);padding:22px 26px;font-size:17px}
+ .math .num{font-size:20px;color:var(--fg)}
+ .math .arrow{color:var(--ember-hi)}
+ /* tiers */ .tiers{display:grid;grid-template-columns:repeat(2,1fr);gap:20px}
+ .tierc{border-radius:var(--r);padding:28px;border:1px solid var(--line-soft);background:var(--surface);display:grid;gap:14px;align-content:start;position:relative;overflow:hidden}
+ .tierc .rate{font-family:var(--display);font-size:44px;font-weight:600;line-height:1}
+ .tierc .rate small{font-size:16px;color:var(--muted);font-weight:400;margin-left:6px}
+ .tierc ul{margin:0;padding:0;list-style:none;display:grid;gap:8px;color:var(--muted);font-size:15px}
+ .tierc li::before{content:"—";color:var(--ember-hi);margin-right:8px}
+ .tierc .req{font-size:13px;color:var(--faint);font-family:var(--mono)}
+ .tierc.t-silver{border-top:3px solid var(--silver)}
+ .tierc.t-gold{border-top:3px solid var(--gold)}
+ .tierc.t-member{border-top:3px solid var(--ember)}
+ @media (max-width:820px){.tiers{grid-template-columns:1fr}
+}
+ /* perks */ .perks{display:grid;grid-template-columns:1.2fr 1fr 1fr;grid-template-rows:auto auto;gap:20px}
+ .perk{border-radius:var(--r);overflow:hidden;background:var(--surface);border:1px solid var(--line-soft);display:flex;flex-direction:column}
+ .perk .ph{aspect-ratio:4/3;overflow:hidden}
+ .perk .ph img{width:100%;height:100%;object-fit:cover}
+ .perk .tx{padding:20px 22px 24px;display:grid;gap:8px}
+ .perk h3{font-size:20px;font-weight:600}
+ .perk p{color:var(--muted);font-size:15px}
+ .perk.big{grid-row:span 2}
+ .perk.big .ph{aspect-ratio:auto;flex:1;min-height:280px}
+ .perk.plain .tx{padding-top:24px}
+ .pill{display:inline-block;font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;background:var(--ember-soft);color:var(--ember-hi);border-radius:999px;padding:3px 10px;width:max-content}
+ @media (max-width:900px){.perks{grid-template-columns:1fr}
+.perk.big{grid-row:auto}
+}
+ /* offers */ .offers{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+ .offer{border:1px solid var(--line);border-radius:var(--r);padding:24px;display:grid;gap:10px;align-content:start}
+ .offer .when{font-family:var(--mono);font-size:12px;color:var(--faint)}
+ .offer h3{font-size:21px;font-weight:600}
+ .offer p{color:var(--muted);font-size:15px}
+ .offer.live{border-color:rgba(227,95,39,.55);background:linear-gradient(180deg,var(--ember-soft),transparent)}
+ @media (max-width:820px){.offers{grid-template-columns:1fr}
+}
+ /* branches + faq */ .branches{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+ .branch{border-top:1px solid var(--line);padding-top:18px;display:grid;gap:4px}
+ .branch h3{font-size:22px;font-weight:600}
+ @media (max-width:820px){.branches{grid-template-columns:1fr}
+}
+ .faq{display:grid;gap:10px;max-width:760px}
+ .faq details{background:var(--surface);border:1px solid var(--line-soft);border-radius:12px;padding:16px 20px}
+ .faq summary{cursor:pointer;font-weight:600;list-style:none;display:flex;justify-content:space-between;gap:16px}
+ .faq summary::after{content:"+";color:var(--ember-hi);font-family:var(--mono)}
+ .faq details[open] summary::after{content:"–"}
+ .faq details p{color:var(--muted);margin-top:10px;font-size:15px}
+ footer.site{border-top:1px solid var(--line-soft);padding-block:40px 56px;color:var(--faint);font-size:14px}
+ .foot{display:flex;flex-wrap:wrap;gap:24px;justify-content:space-between;align-items:center}
+ .foot img{height:56px;width:auto}
+ .foot nav{display:flex;gap:18px;flex-wrap:wrap}
+ .foot a{text-decoration:none}
+ .foot a:hover{color:var(--fg)}
+ /* auth */ .auth{display:grid;grid-template-columns:1fr 1fr;min-height:calc(100vh - 110px)}
+ .auth .side{position:relative;overflow:hidden}
+ .auth .side img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+ .auth .side::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(17,14,12,.1),rgba(17,14,12,.85))}
+ .auth .side .over{position:absolute;left:40px;right:40px;bottom:40px;z-index:1;display:grid;gap:14px}
+ .auth .side .over h2{font-size:34px;font-weight:600}
+ .auth .side ul{margin:0;padding:0;list-style:none;display:grid;gap:8px;color:#e8ddd2}
+ .auth .side li::before{content:"✓";color:var(--ember-hi);margin-right:10px}
+ .auth .formcol{display:flex;align-items:center;justify-content:center;padding:48px max(20px,env(safe-area-inset-right,0px)) 48px max(20px,env(safe-area-inset-left,0px))}
+ .form{width:100%;max-width:460px;display:grid;gap:18px}
+ .form h1{font-size:36px;font-weight:600}
+ .row2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+ .field{display:grid;gap:6px}
+ .field label{font-size:13px;font-weight:600;color:var(--muted)}
+ .field input,.field select{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;width:100%;min-width:0}
+ .field input:focus,.field select:focus{border-color:var(--ember);outline:none}
+ .field .hint{font-size:12px;color:var(--faint)}
+ .check{display:flex;gap:12px;align-items:flex-start;font-size:14px;color:var(--muted)}
+ .check input{margin-top:3px;width:18px;height:18px;accent-color:var(--ember);flex:none}
+ .form .alt{font-size:14px;color:var(--muted);text-align:center}
+ .form .alt a{color:var(--ember-hi)}
+ .form .bonus{display:flex;gap:12px;align-items:center;background:var(--ember-soft);border-radius:12px;padding:12px 14px;font-size:14px}
+ .form .bonus b{font-family:var(--mono);color:var(--ember-hi)}
+ .otp{display:flex;gap:10px}
+ .otp input{width:100%;text-align:center;font-family:var(--mono);font-size:22px;padding:14px 0}
+ .err{color:#ff8a6a;font-size:13px}
+ @media (max-width:860px){.auth{grid-template-columns:1fr}
+.auth .side{min-height:240px}
+.auth .side .over{left:20px;right:20px;bottom:20px}
+.auth .side .over h2{font-size:26px}
+}
+ /* member area */ .dash{display:grid;grid-template-columns:400px 1fr;gap:28px;padding-block:40px 72px;align-items:start}
+ .dash-left{display:grid;gap:16px;position:sticky;top:96px}
+ .hello{display:grid;gap:6px;margin-bottom:6px}
+ .hello h1{font-size:34px;font-weight:600}
+ .qrbox{background:#fff;border-radius:16px;padding:16px;display:flex;gap:16px;align-items:center;color:#161210}
+ .qrbox canvas{width:120px;height:120px;image-rendering:pixelated;flex:none}
+ .qrbox .meta{display:grid;gap:4px;font-size:13px}
+ .qrbox .meta b{font-family:var(--mono);font-size:15px}
+ .wallets{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+ .wbtn{display:flex;align-items:center;justify-content:center;gap:10px;background:#000;color:#fff;border:1px solid #444;border-radius:12px;padding:10px 12px;cursor:pointer;font-size:13px;line-height:1.15;text-align:left}
+ .wbtn small{display:block;font-size:10px;color:#bbb}
+ .wbtn svg{flex:none}
+ .wbtn:hover{border-color:#888}
+ .panel{background:var(--surface);border:1px solid var(--line-soft);border-radius:var(--r);padding:22px;display:grid;gap:14px;min-width:0}
+ .panel h2{font-size:20px;font-weight:600}
+ .panel-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+ .dash-right{display:grid;gap:20px;min-width:0}
+ .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+ .stat{background:var(--surface);border:1px solid var(--line-soft);border-radius:var(--r);padding:18px;display:grid;gap:4px}
+ .stat .v{font-family:var(--display);font-size:30px;font-weight:600}
+ .stat .l{font-size:13px;color:var(--muted)}
+ .prog{height:8px;background:var(--surface-2);border-radius:99px;overflow:hidden}
+ .prog i{display:block;height:100%;background:linear-gradient(90deg,var(--ember),var(--gold))}
+ .offer-live{display:grid;grid-template-columns:120px 1fr;gap:18px;align-items:center}
+ .offer-live img{border-radius:12px;aspect-ratio:1;object-fit:cover}
+ .chef{display:grid;grid-template-columns:1fr auto;gap:16px;align-items:center;background:linear-gradient(120deg,#1f1a16,#2a1d15);border:1px solid rgba(227,95,39,.35)}
+ .wa{background:#1fa855;color:#fff}
+ .wa:hover{background:#25c063}
+ .redeem{display:flex;gap:10px;flex-wrap:wrap}
+ .chip{border:1px solid var(--line);background:var(--surface-2);border-radius:999px;padding:8px 16px;font-family:var(--mono);font-size:14px;cursor:pointer}
+ .chip[aria-pressed="true"]{border-color:var(--ember);background:var(--ember-soft);color:var(--fg)}
+ .chip:disabled{opacity:.35;cursor:not-allowed}
+ .ledger{width:100%;border-collapse:collapse;font-size:14px}
+ .ledger td{padding:12px 4px;border-bottom:1px solid var(--line-soft);vertical-align:top}
+ .ledger tr:last-child td{border-bottom:0}
+ .ledger .d{color:var(--faint);font-family:var(--mono);font-size:12px;white-space:nowrap}
+ .ledger .p{text-align:right;font-family:var(--mono);font-weight:600;white-space:nowrap}
+ .ledger .p.plus{color:var(--good)}
+ .ledger .p.minus{color:#ff8a6a}
+ .ledger small{display:block;color:var(--faint)}
+ .tablewrap{overflow-x:auto}
+ .toggle{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:10px 0;border-bottom:1px solid var(--line-soft);font-size:15px}
+ .toggle:last-child{border-bottom:0}
+ .switch{position:relative;width:44px;height:26px;flex:none}
+ .switch input{opacity:0;width:100%;height:100%;margin:0;cursor:pointer;position:absolute;z-index:1}
+ .switch span{position:absolute;inset:0;background:var(--line);border-radius:99px;transition:.2s}
+ .switch span::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;background:#fff;border-radius:50%;transition:.2s}
+ .switch input:checked+span{background:var(--ember)}
+ .switch input:checked+span::after{transform:translateX(18px)}
+ @media (max-width:980px){.dash{grid-template-columns:1fr}
+.dash-left{position:static}
+.stats{grid-template-columns:1fr 1fr 1fr}
+}
+ @media (max-width:560px){.stats{grid-template-columns:1fr}
+.offer-live{grid-template-columns:1fr}
+.chef{grid-template-columns:1fr}
+.row2{grid-template-columns:1fr}
+}
+ /* modal: wallet preview */ .modal{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:20px}
+ .modal[hidden]{display:none}
+ .mbox{background:var(--surface);border:1px solid var(--line);border-radius:20px;max-width:880px;width:100%;max-height:calc(100vh - 40px);overflow:auto;display:grid;grid-template-columns:340px 1fr;gap:28px;padding:28px}
+ .mbox h2{font-size:24px;font-weight:600}
+ .mbox .close{justify-self:end}
+ .mbox ol{margin:0;padding-left:20px;display:grid;gap:8px;color:var(--muted);font-size:14px}
+ @media (max-width:760px){.mbox{grid-template-columns:1fr}
+}
+ /* Apple Wallet store card look */ .pass{background:#e35f27;color:#fff;border-radius:14px;overflow:hidden;font-family:-apple-system,"SF Pro Text",var(--body);box-shadow:0 20px 40px rgba(0,0,0,.5)}
+ .pass.g{background:#1d1512}
+ .pass .ph{display:flex;justify-content:space-between;align-items:center;padding:12px 14px}
+ .pass .ph img{height:34px;filter:brightness(0) invert(1)}
+ .pass .ph .hf{text-align:right}
+ .pass .lab{font-size:9px;letter-spacing:.08em;text-transform:uppercase;opacity:.8}
+ .pass .val{font-size:17px;font-weight:600}
+ .pass .strip{position:relative;height:118px;background:url(/club-assets/sanjugo-roll.jpg) center 62%/cover}
+ .pass .strip::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.6),rgba(0,0,0,.1))}
+ .pass .strip .pf{position:absolute;left:14px;bottom:12px;z-index:1}
+ .pass .strip .pf .val{font-size:34px;font-weight:300}
+ .pass .sec{display:flex;justify-content:space-between;padding:12px 14px}
+ .pass .bc{background:#fff;margin:6px auto 16px;width:150px;padding:10px;border-radius:6px;display:grid;justify-items:center;gap:4px;color:#000;font-size:10px;font-family:var(--mono)}
+ .pass .bc canvas{width:130px;height:130px;image-rendering:pixelated}
+ .passtabs{display:flex;gap:8px;margin-bottom:12px}
+ /* toast */ .toast{position:fixed;left:50%;bottom:max(24px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:var(--ink);padding:12px 20px;border-radius:999px;font-weight:600;font-size:14px;z-index:60;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+ .toast[hidden]{display:none}
+ @media (prefers-reduced-motion:reduce){*{transition:none!important}
+}
+ /* letters update: values, brandmark, calculator, gold, legal */ .hero-lucky{margin-top:22px;color:var(--muted);font-size:15px}
+.hero-lucky b{color:var(--fg)}
+ .brandmark{display:flex;align-items:center;gap:10px}
+ .brandmark span{font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:rgba(255,255,255,.82);border-left:1px solid rgba(255,255,255,.25);padding-left:10px}
+ .values{margin-top:14px;display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+ .values div{background:var(--surface);border:1px solid var(--line-soft);border-radius:12px;padding:14px 18px;display:flex;gap:10px;align-items:baseline}
+ .values b{font-size:18px}
+.values span{color:var(--muted)}
+ @media (max-width:640px){.values{grid-template-columns:1fr}
+}
+ .faq a{color:var(--ember-hi)}
+ .calc{display:grid;grid-template-columns:1fr 1.25fr;gap:18px;align-items:start}
+ .calc-out{background:var(--surface-2);border-radius:12px;padding:14px 16px;display:grid;gap:8px;font-size:14px}
+ .calc-out p{color:var(--muted)}
+ .calc-row{display:flex;justify-content:space-between;gap:12px}
+ @media (max-width:700px){.calc{grid-template-columns:1fr}
+}
+ .gold-panel{border-color:rgba(211,172,98,.45);background:linear-gradient(160deg,#2a2214,var(--surface))}
+ .goldrow{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+ .goldrow>div{display:grid;gap:6px;align-content:start}
+ .goldrow .l{font-size:13px;color:var(--muted)}
+ .dots{display:flex;align-items:center;gap:6px}
+ .dot{width:14px;height:14px;border-radius:50%;border:2px solid var(--gold)}
+ .dot.on{background:var(--gold)}
+ @media (max-width:560px){.goldrow{grid-template-columns:1fr}
+}
+ .lucky-panel{background:linear-gradient(120deg,#1f1a16,#2a1d15);border:1px solid rgba(227,95,39,.35)}
+ .legal{max-width:820px;padding-block:48px 80px;display:grid;gap:14px}
+ .legal h1{font-size:clamp(30px,4vw,40px);font-weight:600}
+ .legal h2{font-size:22px;font-weight:600;margin-top:18px}
+ .legal p,.legal li{color:var(--muted);font-size:15px}
+ .legal b{color:var(--fg)}
+ .legal ul{margin:0;padding-left:20px;display:grid;gap:8px}
+ .legal a{color:var(--ember-hi)}
+ #gold-toggle{justify-self:start}
+ .qrbox img{width:120px;height:120px;image-rendering:pixelated;flex:none;background:#fff}
+.pass .bc img{width:130px;height:130px;image-rendering:pixelated}
+.pass .bc span{font-size:12px}
+.mbox h3{font-family:var(--display);font-size:15px;font-weight:600;margin:4px 0 6px}
+#w-steps{display:grid;gap:10px}
+.ready{color:var(--good);font-weight:600}
+.linkbtn{background:none;border:0;padding:0;color:var(--ember-hi);cursor:pointer;font:inherit;text-decoration:underline}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+#d-code{white-space:nowrap}
+/* Club 35 app additions */
+.pick{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pick button{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 6px;color:var(--fg);font:inherit;font-weight:600;cursor:pointer;display:grid;gap:2px;justify-items:center;min-height:56px}
+.pick button small{font-family:var(--mono);color:var(--faint);font-size:11px;font-weight:500;letter-spacing:.06em}
+.pick button[aria-checked="true"]{border-color:var(--ember);background:var(--ember-soft)}
+.pick button[aria-checked="true"] small{color:var(--ember-hi)}
+.lab{font-size:13px;font-weight:600;color:var(--muted)}
+.badges{display:flex;flex-wrap:wrap;gap:8px}
+.badges:empty{display:none}
+.badge{display:inline-flex;align-items:center;border-radius:999px;padding:6px 12px;font-size:13px;border:1px solid var(--line);background:var(--surface);color:var(--muted)}
+.badge.ok{border-color:rgba(111,191,138,.45);color:var(--good)}
+.badge.gold{border-color:rgba(211,172,98,.6);color:var(--gold)}
+</style>
+</head>
+<body>
+<div class="proto" id="testband" hidden>Team preview · Club 35 opens to guests on 11 January 2027</div>
+<header class="site">
+<div class="wrap nav">
+<a class="brand" href="#home" aria-label="Sanjugo · Club 35 home">
+<img src="/club-assets/logo.png" alt="Sanjugo">
+<span>Club 35</span>
+</a>
+<nav id="nav-out">
+<a class="hide-sm" href="#home" data-scroll="how">How it works</a>
+<a href="#signin">My card</a>
+<a class="btn btn-primary btn-sm" href="#join">Join free</a>
+</nav>
+<nav id="nav-in" hidden>
+<a href="#card" data-route="card">My Card</a>
+<a class="hide-sm" href="#home">Programme</a>
+</nav>
+</div>
+</header>
+<main>
+<!-- ============ HOME ============ -->
+<div class="view" id="v-home">
+<section class="hero">
+<div class="wrap hero-grid">
+<div>
+<div class="launch">
+<b>WELCOME</b> Join today: 500 Koban (£5) for your next visit</div>
+<div class="eyebrow">Sanjugo · Club 35</div>
+<h1 style="margin-top:12px">Join in 30 seconds.<br>
+<em>Get 500 Koban.</em>
+</h1>
+<p class="lede">Our free loyalty club. Earn 1 Koban for every £1 on food and drink, and every Koban is worth 1p. No app to download.</p>
+<div class="ctas">
+<a class="btn btn-primary" href="#join">Join Club 35</a>
+<a class="btn btn-ghost" href="#signin">Open my card</a>
+</div>
+</div>
+<div class="hero-visual">
+<div class="hero-photo">
+<img src="/club-assets/table-spread.jpg" alt="Katsu curry, prawn bao and a plate of nigiri on a dark wood table at Sanjugo">
+</div>
+<div class="mcard" aria-hidden="true">
+<div class="top">
+<div class="brandmark">
+<img src="/club-assets/logo.png" alt="">
+<span>Club 35</span>
+</div>
+<span class="tier">Member</span>
+</div>
+<div class="bal">
+<div class="pts num">500 Koban</div>
+<div class="gbp">£5.00 welcome bonus</div>
+</div>
+<div class="who">
+<div>
+<small>Member</small>
+<b>Your name</b>
+</div>
+<span class="num">A 4821</span>
+</div>
+<div class="stripe">
+</div>
+</div>
+</div>
+</div>
+</section>
+<section id="how">
+<div class="wrap">
+<div class="sec-head">
+<span class="eyebrow">How it works</span>
+<h2>Three steps. No app to download.</h2>
+</div>
+<div class="steps">
+<div class="step">
+<span class="n">01</span>
+<h3>Join in 30 seconds</h3>
+<p>Scan the QR code on your table. 500 Koban (£5) go on your card straight away, ready for your next visit.</p>
+</div>
+<div class="step">
+<span class="n">02</span>
+<h3>Show your card at the bill</h3>
+<p>Your server scans your card and adds 1 Koban for every £1 of food and drink. No card on you? Your mobile number works too.</p>
+</div>
+<div class="step">
+<span class="n">03</span>
+<h3>Spend on bills of £35+</h3>
+<p>On any food and drink bill of £35 or more, use your Koban in £1 steps: up to £10 a visit, or your £5 welcome bonus.</p>
+</div>
+</div>
+<div class="math">
+<span>Food and drink</span>
+<span class="num">£100</span>
+<span class="muted" style="font-size:14px">+ £12.50 service</span>
+<span class="arrow">→</span>
+<span class="num">100 Koban</span>
+<span class="arrow">→</span>
+<span>
+<b class="num">£1</b> to spend</span>
+</div>
+<div class="values">
+<div>
+<b class="num">1 Koban</b>
+<span>= 1p</span>
+</div>
+<div>
+<b class="num">100 Koban</b>
+<span>= £1.00</span>
+</div>
+<div>
+<b class="num">1,000 Koban</b>
+<span>= £10.00</span>
+</div>
+</div>
+</div>
+</section>
+<section style="padding-top:0" id="tiers">
+<div class="wrap">
+<div class="sec-head">
+<span class="eyebrow">Two tiers</span>
+<h2>Member from day one. Gold when you love it here.</h2>
+</div>
+<div class="tiers">
+<div class="tierc t-member">
+<span class="eyebrow">Member</span>
+<div class="rate num">1<small>Koban per £1</small></div>
+<ul>
+<li>500 welcome Koban (£5), ready for your next visit</li>
+<li>Use Koban on bills of £35+, up to £10 a visit</li>
+<li>A birthday treat in your birthday month</li>
+<li>Free entry to the monthly Lucky Pot</li>
+</ul>
+<span class="req">Free · join in 30 seconds</span>
+</div>
+<div class="tierc t-gold">
+<span class="eyebrow">Gold</span>
+<div class="rate num">2<small>Koban per £1</small></div>
+<ul>
+<li>Two visits a year with 10% off food and drink (booked in advance)</li>
+<li>A mid-year gift from the kitchen</li>
+<li>Everything Members get</li>
+</ul>
+<span class="req">Automatic at £3,000 food and drink in 12 months · lasts 12 months</span>
+</div>
+</div>
+</div>
+</section>
+<section style="padding-top:0">
+<div class="wrap">
+<div class="panel lucky-panel" style="padding:28px">
+<span class="eyebrow">Scan to be Lucky</span>
+<h2 style="margin:8px 0 10px">A monthly surprise. A trip to Japan every year.</h2>
+<p class="muted" style="margin:0">Joining and every visit with your card enter you into that month's Lucky Pot (up to £200) and the yearly draw for a trip to Japan for two (up to £2,500). Free prize draws: no purchase needed — see the <a href="#terms">Terms</a> for the free entry route.</p>
+</div>
+</div>
+</section>
+<section style="padding-top:0">
+<div class="wrap">
+<div class="sec-head">
+<span class="eyebrow">Earn and use at</span>
+<h2>All three Sanjugo restaurants.</h2>
+</div>
+<div class="branches">
+<div class="branch">
+<h3>Shoreditch</h3>
+<p class="muted">East London</p>
+</div>
+<div class="branch">
+<h3>Angel</h3>
+<p class="muted">Islington</p>
+</div>
+<div class="branch">
+<h3>Victoria</h3>
+<p class="muted">Westminster</p>
+</div>
+</div>
+</div>
+</section>
+<section style="padding-top:0">
+<div class="wrap">
+<div class="sec-head">
+<span class="eyebrow">Questions</span>
+<h2>Good to know.</h2>
+</div>
+<div class="faq">
+<details>
+<summary>What is a Koban?</summary>
+<p>A koban was a gold coin in old Japan. Ours are worth 1p each: 100 Koban = £1, 1,000 Koban = £10. Members earn 1 Koban for every £1 on food and drink. And the name? San-ju-go means 35 in Japanese.</p>
+</details>
+<details>
+<summary>When can I use my Koban?</summary>
+<p>On any bill with £35 or more of food and drink (not counting service charge). Your 500 welcome Koban are ready from your next visit, up to £5. Earned Koban come off in £1 steps, up to £10 a visit. One redemption per visit.</p>
+</details>
+<details>
+<summary>What doesn't earn Koban?</summary>
+<p>The 12.5% service charge, delivery apps, buying gift cards, and any part of a bill paid with Koban or vouchers. Part-pounds round down: £45.60 earns 45 Koban.</p>
+</details>
+<details>
+<summary>Can I use Koban with other offers?</summary>
+<p>No. Koban can't be used on the same bill as a gift voucher or another promotion. One Club 35 account per table or bill.</p>
+</details>
+<details>
+<summary>What's my member code?</summary>
+<p>The letter of the Sanjugo you joined at (S for Shoreditch, A for Angel, V for Victoria) and four numbers, like A 4821. It's on My Card under your QR code. No phone with you? Give the team your code or your mobile number.</p>
+</details>
+<details>
+<summary>Can I put my card in Apple Wallet?</summary>
+<p>Yes, you add it yourself in a few taps: open My Card and tap Apple Wallet for the steps. Your QR code never changes, so the pass keeps working at every Sanjugo. Your balance always shows here on My Card.</p>
+</details>
+<details>
+<summary>Do Koban expire?</summary>
+<p>Koban expire 12 months after your last qualifying visit, and every visit resets the clock. Accounts with no visit or login for 24 months are closed and the personal data deleted.</p>
+</details>
+<details>
+<summary>What do you do with my details?</summary>
+<p>We use your name, mobile, email, optional birthday, the Sanjugo you joined at, visits and bill totals to run your account. No card details, addresses or allergy data. We only send offers if you tick the box, and you can switch them off any time. <a href="#terms">Full terms</a> · <a href="#privacy">Privacy</a>
+</p>
+</details>
+</div>
+</div>
+</section>
+</div>
+<!-- ============ JOIN ============ -->
+<div class="view" id="v-join">
+<div class="auth">
+<div class="side">
+<img src="/club-assets/rainbow-roll.jpg" alt="Rainbow roll at Sanjugo">
+<div class="over">
+<span class="eyebrow">Sanjugo · Club 35</span>
+<h2>Join free. 500 Koban for your next visit.</h2>
+<ul>
+<li>500 Koban (£5) welcome bonus</li>
+<li>1 Koban for every £1 on food and drink</li>
+<li>Your card on your phone, ready for Apple Wallet</li>
+</ul>
+</div>
+</div>
+<div class="formcol">
+<form class="form" id="join-form" novalidate>
+<span class="eyebrow">Create your account</span>
+<h1>Join Club 35</h1>
+<div class="bonus" id="j-bonus-row">
+<span id="j-bonus-l">Welcome bonus, ready for your next visit</span>
+<b id="j-bonus">+500 Koban</b>
+</div>
+<div class="row2">
+<div class="field">
+<label for="j-first">First name</label>
+<input id="j-first" autocomplete="given-name" required>
+</div>
+<div class="field">
+<label for="j-last">Last name</label>
+<input id="j-last" autocomplete="family-name" required>
+</div>
+</div>
+<div class="field">
+<label for="j-mobile">Mobile number</label>
+<input id="j-mobile" type="tel" autocomplete="tel" inputmode="tel" required>
+<span class="hint">No password: your card is saved on this phone. New phone? The team can open it again in seconds.</span>
+</div>
+<div class="field">
+<label for="j-email">Email</label>
+<input id="j-email" type="email" autocomplete="email" required>
+<span class="hint">For your card and prize draw news. Offers only if you tick below.</span>
+</div>
+<div class="field">
+<span class="lab" id="j-branch-l">Which Sanjugo are you at?</span>
+<div class="pick" id="j-branch" role="radiogroup" aria-labelledby="j-branch-l"></div>
+<span class="hint">Your member code starts with its letter: S, A or V.</span>
+</div>
+<div class="field">
+<label for="j-bday">Birthday (optional)</label>
+<input id="j-bday" placeholder="DD / MM" inputmode="numeric" autocomplete="off">
+<span class="hint">Day and month. Add it 14+ days before your birthday month for the treat.</span>
+</div>
+<label class="check">
+<input type="checkbox" id="j-agree">
+<span>I'm 18 or over and agree to the Sanjugo · Club 35 <a href="#terms">Terms &amp; Conditions</a> and <a href="#privacy">Privacy Policy</a>.</span>
+</label>
+<label class="check">
+<input type="checkbox" id="j-mkt">
+<span id="j-mkt-text">Optional: send me Club 35 offers, news and prize draw updates by email and WhatsApp. I can switch these off any time.</span>
+</label>
+<p class="err" id="j-err" hidden></p>
+<p class="err" id="j-closed" hidden>Club 35 opens soon: sign-ups aren't open yet.</p>
+<button class="btn btn-primary" type="submit" id="j-go">Join and get 500 Koban</button>
+<p class="alt">Already a member? <a href="#signin">Open my card</a>
+</p>
+</form>
+</div>
+</div>
+</div>
+<!-- ============ SIGN IN ============ -->
+<div class="view" id="v-signin">
+<div class="auth">
+<div class="side">
+<img src="/club-assets/wagyu-tataki.jpg" alt="Wagyu tataki at Sanjugo">
+<div class="over">
+<span class="eyebrow">Welcome back</span>
+<h2>Your Koban are waiting.</h2>
+</div>
+</div>
+<div class="formcol">
+<div class="form" id="signin-box">
+<span class="eyebrow">Open your card</span>
+<h1>Your card lives on your phone</h1>
+<p class="muted">It opens by itself on the phone you joined on. New phone, or cleared your browser? Show the team your member code or Wallet pass when you pay, and they'll open your card on this phone in seconds.</p>
+<div class="bonus">
+<span>No phone with you? Your mobile number works at the bill too.</span>
+</div>
+<button class="btn btn-primary" type="button" id="si-retry">Check this phone again</button>
+<p class="alt">New here? <a href="#join">Join Club 35</a>
+</p>
+</div>
+</div>
+</div>
+</div>
+<!-- ============ MY CARD ============ -->
+<div class="view" id="v-card">
+<div class="wrap dash">
+<div class="dash-left">
+<div class="hello">
+<span class="eyebrow">My Card</span>
+<h1 id="d-hello">Hi</h1>
+</div>
+<div class="mcard" id="d-card">
+<div class="top">
+<div class="brandmark">
+<img src="/club-assets/logo.png" alt="Sanjugo">
+<span>Club 35</span>
+</div>
+<span class="tier" id="d-tier">Member</span>
+</div>
+<div class="bal">
+<div class="pts num" id="d-pts">
+</div>
+<div class="gbp" id="d-gbp">
+</div>
+</div>
+<div class="who">
+<div>
+<small>Member</small>
+<b id="d-name">
+</b>
+</div>
+<span class="num" id="d-code">
+</span>
+</div>
+<div class="stripe">
+</div>
+</div>
+<div class="badges" id="d-badges"></div>
+<div class="qrbox">
+<img id="qr" alt="Your member QR code">
+<div class="meta">
+<span>Show this at the bill</span>
+<b id="qr-code">
+</b>
+<span style="color:#6b5f55">Or give your mobile number</span>
+</div>
+</div>
+<div class="wallets">
+<button class="wbtn" id="add-apple" type="button">
+<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+<rect x="2" y="4" width="20" height="16" rx="3" fill="#fff"/>
+<rect x="2" y="7" width="20" height="3" fill="#e35f27"/>
+<rect x="2" y="10" width="20" height="3" fill="#f2b233"/>
+<rect x="2" y="13" width="20" height="3" fill="#3aa0d8"/>
+</svg>
+<span>
+<small>Add to</small>Apple Wallet</span>
+</button>
+<button class="wbtn" id="add-google" type="button">
+<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+<rect x="3" y="5" width="18" height="14" rx="3" fill="#4285f4"/>
+<rect x="3" y="9" width="18" height="3" fill="#34a853"/>
+<rect x="3" y="12" width="18" height="3" fill="#fbbc04"/>
+<rect x="3" y="15" width="18" height="3" fill="#ea4335"/>
+</svg>
+<span>
+<small>Save for</small>Google Wallet</span>
+</button>
+</div>
+<button class="btn btn-ghost btn-sm" type="button" id="save-img">Save card image</button>
+</div>
+<div class="dash-right">
+<div class="stats">
+<div class="stat">
+<span class="v num" id="s-bal">
+</span>
+<span class="l" id="s-bal-l">Koban value</span>
+</div>
+<div class="stat">
+<span class="v num" id="s-spent">
+</span>
+<span class="l">Food and drink, last 12 months</span>
+</div>
+<div class="stat">
+<span class="v num" id="s-gold" style="font-size:22px">
+</span>
+<span class="l" id="s-gold-l">to Gold</span>
+</div>
+</div>
+<div class="panel">
+<div class="panel-head">
+<h2>Use your <span id="c-unit">Koban</span>
+</h2>
+<span class="muted" style="font-size:14px">Try a bill</span>
+</div>
+<div class="calc">
+<div style="display:grid;gap:12px">
+<div class="field">
+<label for="c-bill">Food and drink on tonight's bill (no service charge)</label>
+<input id="c-bill" type="number" min="0" step="0.01" value="80" inputmode="decimal">
+</div>
+</div>
+<div class="calc-out" id="c-out">
+</div>
+</div>
+<p class="muted" style="font-size:13px">
+<span id="c-rules">
+</span>
+</p>
+</div>
+<div class="panel" id="v-panel">
+<div class="panel-head">
+<h2>Your perks</h2>
+</div>
+<div id="v-list">
+</div>
+</div>
+<div class="panel">
+<div class="panel-head">
+<h2>Activity</h2>
+<span class="muted" style="font-size:14px">Latest</span>
+</div>
+<div class="tablewrap">
+<table class="ledger">
+<tbody id="ledger">
+</tbody>
+</table>
+</div>
+</div>
+<div class="panel">
+<h2>Your details</h2>
+<div class="toggle">
+<span>Offers and news (email and WhatsApp)</span>
+<label class="switch">
+<input type="checkbox" id="t-mkt" aria-label="Offers and news">
+<span>
+</span>
+</label>
+</div>
+<div class="toggle">
+<span>Birthday</span>
+<span class="muted num" id="t-bday">
+</span>
+</div>
+<div class="toggle">
+<span>Joined at</span>
+<span class="muted" id="t-branch">
+</span>
+</div>
+<div class="toggle">
+<span>Mobile</span>
+<span class="muted num" id="t-mob">
+</span>
+</div>
+<div class="toggle">
+<span>Koban expire</span>
+<span class="muted" id="t-exp">
+</span>
+</div>
+<div style="display:flex;gap:16px;flex-wrap:wrap;font-size:14px">
+<a href="#card" class="muted" id="exp-data">Export my data</a>
+<a href="#card" class="muted" id="del-acct">Leave Club 35 and delete my data</a>
+</div>
+<p class="muted" style="font-size:13px">Koban expire 12 months after your last visit that earned Koban. Accounts with no visit or login for 24 months are closed and the personal data deleted.</p>
+</div>
+</div>
+</div>
+</div>
+<!-- ============ TERMS ============ -->
+<div class="view" id="v-terms">
+<div class="wrap legal">
+<span class="eyebrow">Draft · effective 11 January 2027</span>
+<h1>Sanjugo · Club 35 Terms &amp; Conditions</h1>
+<p class="muted">Operator: Sanjugo Restaurants (Shoreditch, Angel, Victoria — London, UK) · club35.sanjugo.co.uk. Draft wording from management, to be confirmed before go-live.</p>
+<h2>1. Overview &amp; Eligibility</h2>
+<p>
+<b>1.1 Programme Name:</b> Sanjugo · Club 35 ("Club 35") is the proprietary customer loyalty and rewards programme operated by Sanjugo ("we", "us", "our").</p>
+<p>
+<b>1.2 Eligibility:</b> Membership is open to individuals aged 18 years or over residing in the United Kingdom.</p>
+<p>
+<b>1.3 One Account Per Individual (Unique Identification):</b> Each natural person is strictly limited to one (1) Club 35 account, uniquely identified and verified via a combination of System Member ID, Mobile Number, and Email Address. Duplicate accounts, shared accounts across households/groups, or accounts registered using false/disposable details are prohibited and subject to immediate suspension and forfeiture of all Koban, tier privileges, and prize entries.</p>
+<p>
+<b>1.4 Acceptance of Terms:</b> By scanning a Club 35 QR code, ticking the mandatory acceptance box, and completing registration, you confirm that you have read, understood, and agreed to these Terms &amp; Conditions and our Privacy Policy.</p>
+<h2>2. Earning &amp; Redeeming Koban (Points)</h2>
+<p>
+<b>2.1 Koban Value:</b> 1 Koban = £0.01 (1p) · 100 Koban = £1.00 · 1,000 Koban = £10.00. Koban hold no cash value, cannot be exchanged for cash, and are non-transferable between accounts.</p>
+<p>
+<b>2.2 Welcome Bonus:</b> New members receive 500 Koban (£5.00 redemption value) credited immediately upon completing valid registration.</p>
+<p>
+<b>2.3 Earning Rates on Spend:</b> Standard Member: Earns 100 Koban per £100 of eligible spend (1% earn rate, i.e., 1 Koban per £1 spent). Gold Member: Earns 200 Koban per £100 of eligible spend (2% earn rate, i.e., 2 Koban per £1 spent).</p>
+<p>
+<b>2.4 Eligible Spend &amp; Exclusions:</b> Koban are earned strictly on net food and beverage spend (subtotal) for dine-in visits or direct bookings made through Sanjugo's own channels. Exclusions: Koban are NOT earned on: (a) optional service charge (12.5%); (b) third-party delivery platforms (e.g., Deliveroo, Uber Eats); (c) the purchase of Sanjugo gift cards (Koban are earned only when a gift card is redeemed against eligible dining spend); or (d) any portion of a bill paid using redeemed Koban, promotional vouchers, or Gold 10% tier discounts.</p>
+<p>
+<b>2.5 Redemption Rules &amp; Anti-Abuse Limits:</b>
+</p>
+<ul>
+<li>
+<b>Minimum Spend Threshold:</b> A minimum eligible food and beverage bill of £35.00 (excluding service charge) is required to redeem Koban (including the 500 Koban Welcome Bonus).</li>
+<li>
+<b>Same-Visit / Next-Visit Use:</b> Subject to meeting the £35.00 minimum spend and anti-abuse conditions, the 500 Koban Welcome Bonus may be redeemed on the registration visit or a subsequent visit; ongoing earned Koban may be redeemed in £1.00 (100 Koban) increments on subsequent visits.</li>
+<li>
+<b>One Account Per Table / Bill:</b> Strictly one (1) Club 35 account may earn or redeem Koban per table/bill. Splitting a single table's bill across multiple accounts to stack welcome bonuses, discounts, or prize entries is strictly prohibited.</li>
+<li>
+<b>Maximum Per-Visit Redemption Cap:</b> Maximum redemption is capped at £5.00 (500 Koban) for welcome-bonus redemptions and up to £10.00 (1,000 Koban) per visit for accumulated Koban, unless otherwise stated in a specific promotion.</li>
+<li>
+<b>Non-Stacking:</b> Koban redemptions cannot be combined with Gold 10% tier privileges, complimentary gift vouchers, or other promotional discounts on the same bill.</li>
+</ul>
+<p>
+<b>2.6 Expiry &amp; Account Inactivity:</b> 12-Month Rolling Expiry: All unused Koban expire automatically 12 months after the date of your last qualifying earn transaction. Each qualifying visit resets the 12-month clock. 24-Month Account Closure: Accounts with no qualifying visit or login activity for 24 consecutive months will be automatically closed and personal data permanently deleted in accordance with UK GDPR data retention rules.</p>
+<h2>3. Membership Tiers &amp; Privileges</h2>
+<p>
+<b>3.1 Rolling 12-Month Qualification:</b> Member (Base Tier): Entry tier upon registration. Gold Tier: Unlocked automatically once a member reaches £3,000.00 in cumulative eligible spend within a rolling 12-month period.</p>
+<p>
+<b>3.2 Tier Validity &amp; Renewal:</b> Once unlocked, Gold Tier status remains valid for 12 months. At the end of that 12-month period, the system automatically recalculates eligible spend over the preceding 12 months: members who maintain £3,000.00+ retain Gold status; others return smoothly to Base Member status.</p>
+<p>
+<b>3.3 Gold Tier Benefits:</b> 2% Koban Earn Rate: 200 Koban per £100 of eligible spend. Two (2) × 10% Off Privileges Per Membership Year: Gold members receive two (2) single-use 10% discount privileges per 12-month Gold membership year. Advance Booking Required: Must be requested/booked in advance via Sanjugo's booking channel or confirmed prior to seating. Exclusions &amp; Cap: Applies only to eligible food and beverage items; excludes the 12.5% optional service charge, gift cards, set promotional menus, and specified non-discountable items. Cannot be combined with Koban redemptions or other vouchers. Unused privileges expire at the end of the 12-month Gold cycle and do not roll over. Mid-Year VIP Gift Voucher: Issued once per Gold membership year (e.g., complimentary signature dish, sake carafe, or fixed-threshold dining treat), valid for single dine-in redemption within the stated validity window.</p>
+<p>
+<b>3.4 Birthday Treat (All Active Members):</b> Members who provide their birthday (day and month) at least 14 days prior to their birthday month receive an annual Birthday Gift Voucher (e.g., complimentary signature dish/drink or birthday treat upon dine-in spend), redeemable once during their birthday month. Non-transferable and no cash alternative.</p>
+<h2>4. "Scan to be Lucky" — Monthly Free Prize Draw &amp; Annual Trip to Japan</h2>
+<p>
+<b>4.1 Legal Nature (UK Gambling Act 2005 &amp; ASA Compliance):</b> Both the Monthly Surprise Prize Draw and the Annual Trip to Japan Grand Prize Draw are operated strictly as Free Prize Draws under UK law.</p>
+<p>
+<b>4.2 How to Enter:</b> Automatic Qualifying Entry: Active Club 35 members who scan their QR code and record a qualifying dine-in transaction during the relevant draw period are automatically entered into that month's Monthly Lucky Pot and the Annual Grand Prize Pool (weighted or logged against qualifying transactions, subject to anti-splitting rules). No-Purchase-Necessary Free Entry Route (UK Residents): UK residents aged 18+ may also enter either draw free of charge by submitting their full name, mobile number, email address, and "Club 35 Free Prize Draw Entry" via our designated online entry form / official email address (club35@sanjugo.co.uk) during the active entry window (limit one free entry per person per monthly draw). Free entries receive the same base entry status as standard qualifying entries.</p>
+<p>
+<b>4.3 Prizes &amp; Value Caps:</b> Monthly Surprise Prize Draw: Drawn monthly from eligible entries. Prize consists of a Sanjugo dining voucher or curated surprise gift with a maximum retail value of £200.00. Annual Trip to Japan Grand Prize Draw: Drawn once per annual cycle (on the published draw date). Prize consists of a return trip to Japan for two (e.g., economy flights from London + selected accommodation package or designated travel partner voucher) with a strict maximum total value cap of £2,500.00. Grand Prize Conditions: The Japan prize excludes travel insurance, visas, airport transfers, meals, and personal expenses. Travel must be booked within 6 months of winner notification and is subject to airline/hotel availability and blackout dates.</p>
+<p>
+<b>4.4 General Prize Terms &amp; Winner Verification:</b> All prizes are strictly non-transferable, non-exchangeable, and carry no cash alternative. Winners are selected at random via a verifiable computerised draw process and notified via their registered email and mobile number within 7 days of the draw. If a winner fails to respond and verify eligibility within 14 days, Sanjugo reserves the right to forfeit the prize and draw an alternate winner. In accordance with ASA rules and UK GDPR, Sanjugo will publish or make available on request only the winner's surname and county/city (unless the winner objects prior to the draw).</p>
+<h2>5. Anti-Fraud, Staff Integrity &amp; Programme Integrity</h2>
+<p>
+<b>5.1 Receipt Verification:</b> Koban are credited strictly against valid, unique POS receipt numbers. Each receipt number may only be recorded once.</p>
+<p>
+<b>5.2 Prohibited Conduct:</b> Sanjugo reserves the right to audit accounts and immediately void Koban, revoke Gold status, or disqualify prize entries in cases of: (a) duplicate accounts; (b) bill splitting at a single table to multiply entries/bonuses; (c) tampered/reused receipts; or (d) suspected collusion or abuse.</p>
+<h2>6. Data Protection, Privacy &amp; Marketing Consent (UK GDPR &amp; PECR)</h2>
+<p>
+<b>6.1 Data Controller:</b> Sanjugo is the Data Controller for personal data collected under Club 35 (Name, Mobile Number, Email Address, Optional Birthday, Favourite Branch, Visit History, and Bill Totals). We do not collect payment card details, home addresses, or allergy data within Club 35.</p>
+<p>
+<b>6.2 Lawful Basis &amp; Separate Marketing Opt-In:</b> Essential transactional messages (OTP login codes, Koban balance updates, tier upgrades, and prize draw notifications) are sent on the lawful basis of contractual necessity to administer your membership. Promotional marketing communications via Email or WhatsApp are sent only if you actively tick the separate, unticked marketing opt-in box during registration or in your account settings. You may withdraw consent at any time.</p>
+<p>
+<b>6.3 Member Data Rights &amp; Complaints:</b> Members may access, export, rectify, or request deletion of their personal data directly via their member portal or by contacting us. Koban queries are responded to within 2 working days; data protection complaints are acknowledged within 30 days in compliance with UK data law.</p>
+<h2>7. Amendments, Suspension &amp; Governing Law</h2>
+<p>
+<b>7.1 Right to Modify or Terminate:</b> Sanjugo reserves the right to amend these Terms &amp; Conditions, adjust earn/redemption rates, update tier thresholds, substitute prizes of equal or greater value, or suspend/terminate Club 35 upon giving at least 14 days' advance notice via our website and/or email (save where immediate changes are required by law). Validly earned Koban will be given a reasonable grace period for redemption prior to any programme termination.</p>
+<p>
+<b>7.2 Governing Law:</b> These Terms &amp; Conditions are governed by and construed in accordance with the laws of England and Wales, and subject to the exclusive jurisdiction of the courts of England and Wales.</p>
+</div>
+</div>
+<!-- ============ PRIVACY ============ -->
+<div class="view" id="v-privacy">
+<div class="wrap legal">
+<span class="eyebrow">Placeholder · full text to come</span>
+<h1>Sanjugo · Club 35 Privacy Policy</h1>
+<p class="muted">The full Privacy Policy will be supplied by management before launch. In short, from the Terms:</p>
+<ul>
+<li>
+<b>Who:</b> Sanjugo is the data controller for Club 35.</li>
+<li>
+<b>What we keep:</b> name, mobile, email, optional birthday, the Sanjugo you joined at, visits and bill totals. No card details, home addresses or allergy data.</li>
+<li>
+<b>Messages:</b> card and prize draw messages to run your membership; offers by email or WhatsApp only if you tick the opt-in box, and you can switch them off any time on My Card.</li>
+<li>
+<b>Cookies:</b> one cookie that holds your card key, so your card opens on this phone. No tracking or advertising cookies.</li>
+<li>
+<b>Your rights:</b> export your data, or leave and delete it, from My Card. To correct something, contact club35@sanjugo.co.uk.</li>
+<li>
+<b>How long:</b> accounts with no visit or login for 24 months are closed and the personal data deleted.</li>
+</ul>
+</div>
+</div>
+</main>
+<footer class="site">
+<div class="wrap foot">
+<img src="/club-assets/logo.png" alt="Sanjugo">
+<nav>
+<a href="#terms">Terms &amp; Conditions</a>
+<a href="#privacy">Privacy Policy</a>
+<a href="https://sanjugo.co.uk" rel="noopener">sanjugo.co.uk</a>
+</nav>
+<span>© Sanjugo · Club 35</span>
+</div>
+</footer>
+<!-- Wallet preview -->
+<div class="modal" id="wallet" hidden role="dialog" aria-modal="true" aria-labelledby="w-title">
+<div class="mbox">
+<div>
+<div class="passtabs">
+<button class="chip" aria-pressed="true" id="pt-a" type="button">Apple Wallet</button>
+<button class="chip" aria-pressed="false" id="pt-g" type="button">Google Wallet</button>
+</div>
+<div class="pass" id="pass">
+<div class="ph">
+<img src="/club-assets/logo.png" alt="Sanjugo">
+<div class="hf">
+<div class="lab" id="p-unit">Koban</div>
+<div class="val num" id="p-pts">
+</div>
+</div>
+</div>
+<div class="strip">
+<div class="pf">
+<div class="lab">Value</div>
+<div class="val" id="p-gbp">
+</div>
+</div>
+</div>
+<div class="sec">
+<div>
+<div class="lab">Club 35 member</div>
+<div class="val" style="font-size:14px" id="p-name">
+</div>
+</div>
+<div style="text-align:right">
+<div class="lab">Tier</div>
+<div class="val" style="font-size:14px" id="p-tier">Member</div>
+</div>
+</div>
+<div class="bc">
+<img id="qr2" alt="">
+<span id="p-code">
+</span>
+</div>
+</div>
+</div>
+<div style="display:grid;gap:16px;align-content:start">
+<button class="btn btn-ghost btn-sm close" type="button" id="w-close">Close</button>
+<span class="eyebrow">Add it yourself, in a few taps</span>
+<h2 id="w-title">Your card in Apple Wallet</h2>
+<div id="w-steps">
+</div>
+<button class="btn btn-primary btn-sm" type="button" id="w-save">Save card image</button>
+<p class="muted" style="font-size:13px">A pass you make yourself keeps your QR code, which never changes, so it works at every Sanjugo. Your balance shows here on My Card.</p>
+</div>
+</div>
+</div>
+<div class="toast" id="toast" hidden>
+</div>
+<script>
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+  var fmt = function(n){ return Number(n || 0).toLocaleString("en-GB"); };
+  var gbp = function(p){ return "£" + (Number(p || 0) / 100).toFixed(2); };
+  var money = function(n){ n = Number(n || 0); return "£" + n.toLocaleString("en-GB", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }); };
+  var esc = function(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+  var MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+  var KEY = "c35_card";
+  var S = { rules: null, card: null, token: null, img: null, branch: "" };
+  try { S.token = localStorage.getItem(KEY); } catch (e) {}
+  var U = function(){ return (S.rules && S.rules.unit) || "Koban"; };
+  var qs = new URLSearchParams(location.search);
+  var src = (qs.get("src") || "").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 40);
+  var preBranch = qs.get("b") || "";
+
+  // A link from the team (#card=…) puts this guest's card on this phone.
+  var hm = location.hash.match(/^#card=([A-Za-z0-9_-]{30,})$/);
+  if (hm) { S.token = hm[1]; try { localStorage.setItem(KEY, S.token); } catch (e) {} history.replaceState(null, "", location.pathname + location.search + "#card"); }
+
+  if (/workers\.dev$|localhost|127\.0\.0\.1/.test(location.hostname)) { $("testband").hidden = false; }
+
+  function api(path, body){
+    var h = { "Content-Type": "application/json" };
+    if (S.token) h["X-Card"] = S.token;
+    return fetch("/api/" + path, { method: body ? "POST" : "GET", headers: h, body: body ? JSON.stringify(body) : undefined, credentials: "same-origin", cache: "no-store" })
+      .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){
+        if (!r.ok) { var e = new Error(d.error || "Something went wrong — try again."); e.code = d.code; e.status = r.status; throw e; }
+        return d;
+      }); });
+  }
+  function toast(msg){ var t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(function(){ t.hidden = true; }, 4200); }
+  function forget(){ S.card = null; S.token = null; S.img = null; try { localStorage.removeItem(KEY); } catch (e) {} }
+
+  /* routing */
+  var views = { home: "v-home", join: "v-join", signin: "v-signin", card: "v-card", terms: "v-terms", privacy: "v-privacy" };
+  function route(){
+    var r = (location.hash || "").slice(1);
+    if (!views[r]) r = S.card ? "card" : "home";
+    if (r === "card" && !S.card) r = "signin";
+    if ((r === "join" || r === "signin") && S.card) r = "card";
+    document.querySelectorAll(".view").forEach(function(v){ v.classList.toggle("on", v.id === views[r]); });
+    $("nav-out").hidden = !!S.card; $("nav-in").hidden = !S.card;
+    var cta = document.querySelectorAll(".hero .ctas a");
+    if (cta[0]) { cta[0].href = S.card ? "#card" : "#join"; cta[0].textContent = S.card ? "Open my card" : "Join Club 35"; }
+    if (cta[1]) cta[1].hidden = !!S.card;
+    document.querySelectorAll("nav a[data-route]").forEach(function(a){ a.setAttribute("aria-current", a.dataset.route === r ? "page" : "false"); });
+    if (r === "card") { renderCard(); poll(); }
+    window.scrollTo(0, 0);
+  }
+  window.addEventListener("hashchange", route);
+  document.querySelectorAll("a[data-scroll]").forEach(function(a){ a.addEventListener("click", function(e){
+    e.preventDefault(); if (location.hash !== "#home" && location.hash !== "") location.hash = "home";
+    setTimeout(function(){ var el = $(a.dataset.scroll); if (el) el.scrollIntoView({ behavior: "smooth" }); }, 30);
+  }); });
+
+  /* the rules set the welcome bonus, branches and wording */
+  function setupRules(){
+    var p = S.rules, open = !!(p && p.open);
+    $("j-closed").hidden = open; $("j-go").disabled = !open;
+    if (!p) return;
+    var legal = function(id, title, text){
+      var box = $(id).querySelector(".legal"); if (!box || !text || !String(text).trim()) return;
+      box.innerHTML = "<span class='eyebrow'>Sanjugo · Club 35 · version " + esc(p.termsVersion) + "</span><h1>" + esc(title) + "</h1>" + String(text).trim().split(/\n+/).map(function(l){ return "<p>" + esc(l) + "</p>"; }).join("");
+    };
+    legal("v-terms", "Sanjugo · Club 35 Terms & Conditions", p.terms);
+    legal("v-privacy", "Sanjugo · Club 35 Privacy Policy", p.privacy);
+    var w = p.welcome || 0;
+    $("j-bonus").textContent = "+" + fmt(w) + " " + U();
+    $("j-bonus-row").hidden = !w;
+    $("j-go").textContent = w ? "Join and get " + fmt(w) + " " + U() : "Join Club 35";
+    $("j-bonus-l").textContent = p.welcomeSameVisit ? "Welcome bonus, ready to use tonight on £" + p.minBill + "+" : "Welcome bonus, ready for your next visit";
+    var keep = S.branch || preBranch;
+    $("j-branch").innerHTML = (p.branches || []).map(function(b){
+      return "<button type='button' role='radio' aria-checked='false' data-b='" + esc(b.name) + "'>" + esc(b.name) + "<small>" + esc(b.letter) + " ····</small></button>"; }).join("");
+    $("j-branch").querySelectorAll("button").forEach(function(btn){ btn.addEventListener("click", function(){ pickBranch(btn.dataset.b); }); });
+    var match = (p.branches || []).filter(function(b){ return b.name.toLowerCase() === String(keep).toLowerCase(); })[0];
+    if (match) pickBranch(match.name);
+    if (p.marketingText) $("j-mkt-text").textContent = p.marketingText;
+  }
+  function pickBranch(name){
+    S.branch = name;
+    $("j-branch").querySelectorAll("button").forEach(function(b){ b.setAttribute("aria-checked", String(b.dataset.b === name)); });
+  }
+
+  /* QR codes (QRious, loaded once) */
+  var QR_SRC = "https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js";
+  var QR_SRI = "sha512-pUhApVQtLbnpLtJn6DuzDD5o2xtmLJnJ7oBoMsBnzOkVkpqofGLGPaBJ6ayD2zQe3lCgCibhJBi4cj5wAxwVKA==";
+  var qrLoad = null;
+  function loadQR(){
+    if (window.QRious) return Promise.resolve();
+    if (!qrLoad) qrLoad = new Promise(function(ok, no){
+      var s = document.createElement("script"); s.src = QR_SRC; s.integrity = QR_SRI; s.crossOrigin = "anonymous"; s.referrerPolicy = "no-referrer";
+      s.onload = ok; s.onerror = function(){ qrLoad = null; no(new Error("The QR code didn't load")); };
+      document.head.appendChild(s);
+    });
+    return qrLoad;
+  }
+  function qrCanvas(text, size){
+    var cv = document.createElement("canvas");
+    new QRious({ element: cv, value: text, size: size, level: "M", padding: Math.round(size / 12), background: "#ffffff", foreground: "#111111" });
+    return cv;
+  }
+  function drawQR(){
+    var code = S.card.code;
+    loadQR().then(function(){
+      if (!S.card || S.card.code !== code) return;
+      var url = qrCanvas(code, 480).toDataURL("image/png");
+      $("qr").src = url; $("qr2").src = url;
+      buildImage();
+    }).catch(function(){ $("qr").alt = "The QR code didn't load — show your member code instead."; });
+  }
+
+  /* a picture of the card (for Photos → Add Pass to Wallet, or Google Wallet) */
+  function buildImage(){
+    var c = S.card; if (!c || !window.QRious) return Promise.resolve(null);
+    var key = c.code + "|" + c.firstName + "|" + c.lastName + "|" + c.tier;
+    if (S.img && S.img.key === key) return Promise.resolve(S.img.file);
+    var fontsReady = document.fonts && document.fonts.load ? Promise.all([document.fonts.load("600 64px Outfit"), document.fonts.load("600 80px 'JetBrains Mono'"), document.fonts.load("500 40px Inter")]).catch(function(){}) : Promise.resolve();
+    return fontsReady.then(function(){ return new Promise(function(ok){
+      var W = 1080, H = 1560, cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+      var x = cv.getContext("2d"), gold = c.tier === "gold";
+      x.fillStyle = gold ? "#1b150c" : "#110e0c"; x.fillRect(0, 0, W, H);
+      x.fillStyle = gold ? "#d3ac62" : "#e35f27"; x.fillRect(0, 0, W, 18);
+      var logo = new Image();
+      logo.onload = draw; logo.onerror = draw; logo.src = "/club-assets/logo.png";
+      function draw(){
+        try { if (logo.naturalWidth) x.drawImage(logo, W / 2 - 120, 80, 240, 223); } catch (e) {}
+        x.textAlign = "center";
+        x.fillStyle = "#f4ede5"; x.font = "600 68px Outfit, system-ui, sans-serif"; x.fillText(gold ? "Club 35 · Gold" : "Club 35", W / 2, 395);
+        x.fillStyle = "#b5a698"; x.font = "500 40px Inter, system-ui, sans-serif"; x.fillText((c.firstName + " " + (c.lastName || "")).trim(), W / 2, 462);
+        x.fillStyle = "#ffffff";
+        var bx = W / 2 - 340, by = 530, bs = 680, r = 40;
+        x.beginPath(); x.moveTo(bx + r, by); x.arcTo(bx + bs, by, bx + bs, by + bs, r); x.arcTo(bx + bs, by + bs, bx, by + bs, r); x.arcTo(bx, by + bs, bx, by, r); x.arcTo(bx, by, bx + bs, by, r); x.closePath(); x.fill();
+        x.imageSmoothingEnabled = false;
+        x.drawImage(qrCanvas(c.code, 640), bx + 20, by + 20, 640, 640);
+        x.fillStyle = "#f4ede5"; x.font = "600 92px 'JetBrains Mono', ui-monospace, Menlo, monospace"; x.fillText(c.codeShow, W / 2, 1350);
+        x.fillStyle = "#857669"; x.font = "400 34px Inter, system-ui, sans-serif";
+        x.fillText("Show this at the bill", W / 2, 1420);
+        x.fillText("Sanjugo · Shoreditch · Angel · Victoria", W / 2, 1470);
+        cv.toBlob(function(blob){
+          var file = blob ? new File([blob], "sanjugo-club35-" + c.code + ".png", { type: "image/png" }) : null;
+          S.img = file ? { key: key, file: file } : null;
+          ok(file);
+        }, "image/png");
+      }
+    }); });
+  }
+  function saveImage(){
+    var go = function(file){
+      if (!file) { toast("Couldn't make the picture — take a screenshot of this page instead."); return; }
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: "Sanjugo Club 35" }).catch(function(){}); return; }
+      var a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click();
+      setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 3000);
+    };
+    if (S.img) go(S.img.file);
+    else loadQR().then(buildImage).then(go).catch(function(){ go(null); });
+  }
+
+  /* My Card */
+  function when(iso, long){ return new Date(iso).toLocaleDateString("en-GB", long ? { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/London" } : { day: "numeric", month: "short", timeZone: "Europe/London" }); }
+  function renderCard(){
+    var c = S.card, u = U(), p = S.rules || {}; if (!c) return;
+    var full = (c.firstName + " " + (c.lastName || "")).trim(), gold = c.tier === "gold";
+    $("d-hello").textContent = "Hi, " + c.firstName;
+    $("d-name").textContent = full; $("p-name").textContent = full;
+    $("d-code").textContent = c.codeShow; $("qr-code").textContent = c.codeShow; $("p-code").textContent = c.codeShow;
+    $("d-card").classList.toggle("gold", gold);
+    $("d-tier").textContent = gold ? "Gold" : "Member"; $("p-tier").textContent = gold ? "Gold" : "Member";
+    $("d-pts").textContent = fmt(c.points) + " " + u; $("p-pts").textContent = fmt(c.points); $("p-unit").textContent = u;
+    $("d-gbp").textContent = gbp(c.worth) + " value"; $("p-gbp").textContent = gbp(c.worth);
+    $("s-bal").textContent = gbp(c.worth); $("s-bal-l").textContent = u + " value";
+    $("s-spent").textContent = "£" + fmt(Math.floor((c.spend12 || 0) / 100));
+    if (gold) { $("s-gold").textContent = c.goldUntil ? when(c.goldUntil, true) : "Gold"; $("s-gold-l").textContent = "Gold until"; }
+    else { $("s-gold").textContent = "£" + fmt(Math.ceil((c.toGold || 0) / 100)); $("s-gold-l").textContent = "more food and drink to Gold (12 months)"; }
+    // badges: what they can use next time
+    var b = [];
+    if (c.welcomeLeft > 0) b.push(c.welcomeLocked ? "<span class='badge wait'>Welcome " + gbp(Math.min(c.welcomeLeft, (p.welcomeCap || 5) * 100)) + " · ready from your next visit</span>"
+      : "<span class='badge ok'>Welcome " + gbp(c.welcomeAvail) + " ready to use</span>");
+    if (c.earnedAvail > 0) b.push("<span class='badge ok'>Up to " + gbp(c.earnedAvail) + " off a £" + (p.minBill || 35) + "+ bill</span>");
+    if (gold) b.push("<span class='badge gold'>Gold 10% off · " + c.goldUsesLeft + " of " + (p.goldUses || 2) + " left</span>");
+    $("d-badges").innerHTML = b.join("");
+    $("c-unit").textContent = u;
+    drawQR();
+    $("ledger").innerHTML = (c.history || []).map(function(h){
+      var t = "", s = "";
+      if (h.kind === "welcome") { t = "Welcome bonus"; s = c.welcomeLocked ? "Ready from your next visit" : "Joined" + (h.branch ? " at " + h.branch : ""); }
+      else if (h.kind === "earn") { t = h.branch ? "Visit at " + h.branch : "Visit"; s = h.bill != null ? gbp(h.bill) + " food and drink" : ""; }
+      else if (h.kind === "use") { t = gbp(-h.points) + " off your bill"; s = h.branch ? "At " + h.branch : ""; }
+      else if (h.kind === "adjust") { t = "Changed by the team"; s = h.note || ""; }
+      else if (h.kind === "undo") { t = "Correction"; s = "A visit was undone"; }
+      else if (h.kind === "expire") { t = u + " expired"; s = "No visit for a while"; }
+      else t = h.kind;
+      var cls = h.points > 0 ? "plus" : h.points < 0 ? "minus" : "";
+      return "<tr><td class='d'>" + esc(when(h.at)) + "</td><td>" + esc(t) + (s ? "<small>" + esc(s) + "</small>" : "") + "</td><td class='p " + cls + "'>" + (h.points > 0 ? "+" : h.points < 0 ? "−" : "") + fmt(Math.abs(h.points)) + "</td></tr>";
+    }).join("") || "<tr><td class='d'></td><td>Nothing yet</td><td></td></tr>";
+    // perks
+    var perks = [];
+    perks.push(["Welcome bonus", c.welcomeLeft > 0 ? (c.welcomeLocked ? "From your next visit" : "Ready") : "Used", c.welcomeLeft > 0 && !c.welcomeLocked]);
+    perks.push(["Gold 10% off (booked in advance)", gold ? c.goldUsesLeft + " left this Gold year" : "Reach Gold to unlock", gold && c.goldUsesLeft > 0]);
+    perks.push(["Birthday treat", c.birthMonth ? "In " + MONTHS[c.birthMonth - 1] : "Add your birthday below", false]);
+    $("v-list").innerHTML = perks.map(function(r){ return "<div class='toggle'><span>" + esc(r[0]) + "</span><span class='" + (r[2] ? "ready" : "muted") + "'>" + esc(r[1]) + "</span></div>"; }).join("");
+    $("t-mkt").checked = !!c.marketing;
+    $("t-bday").innerHTML = c.birthMonth ? esc((c.birthDay ? c.birthDay + " " : "") + MONTHS[c.birthMonth - 1]) : "<button type='button' class='linkbtn' id='bd-add'>Add</button>";
+    $("t-branch").textContent = c.branch || "—";
+    $("t-mob").textContent = c.mobileEnd || "";
+    $("t-exp").textContent = c.expires ? when(c.expires, true) : "12 months after your last visit";
+    calc();
+  }
+  document.addEventListener("click", function(e){
+    if (!e.target || e.target.id !== "bd-add") return;
+    var v = prompt("Your birthday as day / month, for example 14 / 03");
+    if (!v) return;
+    api("card", { action: "birthday", birthday: v }).then(function(d){ S.card = d.card; renderCard(); toast("Birthday saved."); }).catch(function(x){ toast(x.message); });
+  });
+
+  /* "Use your Koban" — try a bill */
+  function calc(){
+    var c = S.card, p = S.rules; if (!c || !p) return;
+    var u = U(), bill = Math.max(0, parseFloat($("c-bill").value) || 0);
+    var use = 0, note;
+    if (bill < p.minBill) note = "Bills under " + money(p.minBill) + " of food and drink can't use " + u + ".";
+    else {
+      use = Math.min(c.maxOff / 100, Math.floor(bill / p.step + 1e-9) * p.step);
+      note = use ? "You can use up to " + money(use) + " on this bill." : c.welcomeLocked ? "Your welcome " + u + " are ready from your next visit." : "Not enough " + u + " yet — keep earning.";
+    }
+    var paid = Math.max(0, bill - use), earn = Math.floor(paid * (c.rate || p.rate) + 1e-9);
+    $("c-out").innerHTML = "<p>" + esc(note) + "</p><div class='calc-row'><span>" + esc(u) + " used</span><b class='num'>" + (use ? "−" + money(use) : "—") + "</b></div>" +
+      "<div class='calc-row'><span>You pay for food and drink</span><b class='num'>£" + paid.toFixed(2) + "</b></div>" +
+      "<div class='calc-row'><span>You earn</span><b class='num'>+" + fmt(earn) + " " + esc(u) + "</b></div>";
+    $("c-rules").textContent = "Bills from " + money(p.minBill) + " · " + money(p.step) + " steps · welcome up to " + money(p.welcomeCap) + " · earned up to " + money(p.earnedCap) + " a visit · one redemption per visit · not with other offers.";
+  }
+  $("c-bill").addEventListener("input", calc);
+
+  /* after the team adds or takes off Koban, the card updates by itself */
+  var polling = null;
+  function poll(){
+    if (polling) return;
+    var n = 0;
+    polling = setInterval(function(){
+      if (++n > 40 || !S.card || location.hash.replace("#", "") !== "card" || document.hidden) { if (n > 40 || !S.card) { clearInterval(polling); polling = null; } return; }
+      api("card").then(function(d){
+        var before = S.card ? S.card.points : 0;
+        S.card = d.card; if (d.rules) S.rules = d.rules;
+        if (d.card.points !== before) { var diff = d.card.points - before; renderCard(); toast((diff > 0 ? "+" : "−") + fmt(Math.abs(diff)) + " " + U() + (diff > 0 ? " added. Thank you!" : " used.")); }
+      }).catch(function(x){ if (x.code === "no_card") { forget(); route(); } });
+    }, 15000);
+  }
+
+  /* join */
+  $("join-form").addEventListener("submit", function(e){
+    e.preventDefault();
+    var err = $("j-err"); err.hidden = true;
+    var fail = function(msg){ err.textContent = msg; err.hidden = false; err.scrollIntoView({ block: "center", behavior: "smooth" }); };
+    if (!S.branch) return fail("Please choose your Sanjugo.");
+    if (!$("j-agree").checked) return fail("Please tick to confirm you're 18 or over and agree to the Terms and Privacy Policy.");
+    var btn = $("j-go"), was = btn.textContent; btn.disabled = true; btn.textContent = "Joining…";
+    api("join", { firstName: $("j-first").value, lastName: $("j-last").value, mobile: $("j-mobile").value, email: $("j-email").value, birthday: $("j-bday").value,
+      branch: S.branch, agree: true, marketing: $("j-mkt").checked, src: src })
+      .then(function(d){
+        S.token = d.token; try { localStorage.setItem(KEY, d.token); } catch (x) {}
+        S.card = d.card; if (d.rules) S.rules = d.rules;
+        if (location.hash === "#card") route(); else location.hash = "card";
+        toast("Welcome to Club 35, " + d.card.firstName + ". " + fmt(d.card.points) + " " + U() + " are on your card.");
+      })
+      .catch(function(x){ fail(x.message); })
+      .then(function(){ btn.disabled = false; btn.textContent = was; });
+  });
+
+  /* "open my card" = find the card on this phone; on a new phone the team opens it */
+  $("si-retry").addEventListener("click", function(){
+    api("card").then(function(d){ S.card = d.card; if (d.rules) S.rules = d.rules; location.hash = "card"; route(); })
+      .catch(function(){ toast("No card on this phone yet. Show the team your member code when you pay — they'll open it here."); });
+  });
+
+  /* your details */
+  $("t-mkt").addEventListener("change", function(){
+    var on = this.checked;
+    api("card", { action: "marketing", on: on }).then(function(d){ S.card = d.card; renderCard(); toast(on ? "Offers switched on." : "Offers switched off."); })
+      .catch(function(x){ $("t-mkt").checked = !on; toast(x.message); });
+  });
+  $("exp-data").addEventListener("click", function(e){
+    e.preventDefault();
+    var h = {}; if (S.token) h["X-Card"] = S.token;
+    fetch("/api/card/export", { headers: h, credentials: "same-origin" }).then(function(r){ if (!r.ok) throw new Error(); return r.blob(); }).then(function(b){
+      var a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "club35-" + S.card.code + ".json"; document.body.appendChild(a); a.click();
+      setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 3000);
+    }).catch(function(){ toast("Couldn't export just now — try again."); });
+  });
+  $("del-acct").addEventListener("click", function(e){
+    e.preventDefault();
+    if (!confirm("Leave Club 35? This deletes your name, number and all your " + U() + " straight away. It can't be undone.")) return;
+    api("card", { action: "leave" }).then(function(){ forget(); location.hash = "home"; route(); toast("You've left Club 35 and your details are deleted."); }).catch(function(x){ toast(x.message); });
+  });
+
+  /* Apple / Google Wallet: guests add the card themselves from its QR code */
+  var STEPS = {
+    apple: "<h3>Quickest (iPhone 15 Pro or newer)</h3><ol><li>Tap <b>Save card image</b> and save it to Photos, or take a screenshot of My Card.</li><li>Open the picture in Photos and swipe up (or tap ⓘ).</li><li>Tap <b>Add Pass to Wallet</b>, check the details and tap ✓.</li></ol>" +
+      "<h3>Any iPhone on iOS 27</h3><ol><li>Open Wallet, tap <b>+</b>, then <b>Create a Pass</b> → <b>Create Pass Manually</b> → <b>Membership</b>.</li><li>Call it <b>Sanjugo Club 35</b> and add your name and member code <b class='num' data-code></b>.</li><li>When it asks you to scan the code, scan the QR on this page from another screen (or the saved image on a computer).</li></ol>",
+    google: "<h3>Android</h3><ol><li>Tap <b>Save card image</b>.</li><li>In Google Wallet, tap <b>Add to Wallet</b> → <b>Everything else</b> → <b>Photo</b> and pick the image. Not every phone has this yet.</li><li>No Wallet option? Keep the picture in your photos, or add this page to your home screen.</li></ol>"
+  };
+  function setPass(kind){
+    var g = kind === "google";
+    $("pass").classList.toggle("g", g);
+    $("pt-a").setAttribute("aria-pressed", String(!g)); $("pt-g").setAttribute("aria-pressed", String(g));
+    $("w-title").textContent = g ? "Your card in Google Wallet" : "Your card in Apple Wallet";
+    $("w-steps").innerHTML = STEPS[g ? "google" : "apple"];
+    $("w-steps").querySelectorAll("[data-code]").forEach(function(b){ b.textContent = S.card ? S.card.codeShow : ""; });
+  }
+  function openWallet(kind){ $("wallet").hidden = false; setPass(kind); loadQR().then(buildImage).catch(function(){}); $("w-close").focus(); }
+  $("add-apple").addEventListener("click", function(){ openWallet("apple"); });
+  $("add-google").addEventListener("click", function(){ openWallet("google"); });
+  $("pt-a").addEventListener("click", function(){ setPass("apple"); });
+  $("pt-g").addEventListener("click", function(){ setPass("google"); });
+  $("w-close").addEventListener("click", function(){ $("wallet").hidden = true; });
+  $("w-save").addEventListener("click", saveImage);
+  $("save-img").addEventListener("click", saveImage);
+  $("wallet").addEventListener("click", function(e){ if (e.target.id === "wallet") $("wallet").hidden = true; });
+  document.addEventListener("keydown", function(e){ if (e.key === "Escape") $("wallet").hidden = true; });
+
+  /* start: the rules, and this phone's card if it has one */
+  Promise.all([
+    api("info").catch(function(){ return { rules: null }; }),
+    api("card").catch(function(x){ if (x.code === "no_card" && S.token) forget(); return null; }),
+  ]).then(function(res){
+    S.rules = res[0].rules;
+    if (res[1]) { S.card = res[1].card; if (res[1].rules) S.rules = res[1].rules; }
+    setupRules(); route();
+    if (hm && S.card) toast("Your card is on this phone now, " + S.card.firstName + ".");
+  });
+})();
+</script>
+</body>
+</html>

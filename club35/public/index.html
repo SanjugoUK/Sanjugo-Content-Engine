@@ -303,6 +303,27 @@
 #w-steps{display:grid;gap:10px}
 .ready{color:var(--good);font-weight:600}
 .linkbtn{background:none;border:0;padding:0;color:var(--ember-hi);cursor:pointer;font:inherit;text-decoration:underline}
+/* redeem, perks, log in */
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:10px 16px;color:var(--fg);font:inherit;font-weight:600;cursor:pointer;min-width:60px}
+.chip[aria-pressed="true"]{border-color:var(--ember);background:var(--ember-soft);color:var(--ember-hi)}
+.chip:disabled{opacity:.4;cursor:default}
+.rbox{display:grid;gap:14px}
+.rqr{background:#fff;color:#161210;border-radius:16px;padding:18px;display:grid;justify-items:center;gap:6px;text-align:center}
+.rqr img{width:210px;height:210px;image-rendering:pixelated}
+.rqr .rcode{font-family:var(--mono);font-size:36px;font-weight:600;letter-spacing:.14em}
+.rqr .ramt{font-size:18px;font-weight:600}
+.rqr small{color:#6b5f55;font-size:13px}
+.perk-h{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);margin:16px 0 2px}
+.perk-h:first-child{margin-top:0}
+.perk-row{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:11px 0;border-bottom:1px solid var(--line-soft)}
+.perk-row b{display:block;font-size:15px;font-weight:600}
+.perk-row small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+.perk-row .st{text-align:right;font-size:14px;color:var(--muted);flex:none;max-width:45%}
+.perk-row .st.ready{color:var(--good);font-weight:600}
+.perk-row .st.gold{color:#d3ac62;font-weight:600}
+.otp{font-family:var(--mono);font-size:26px !important;letter-spacing:.3em;text-align:center}
+.inline-in{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:6px 10px;width:96px;color:var(--fg);font:inherit}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 #d-code{white-space:nowrap}
 /* Club 35 app additions */
@@ -336,6 +357,7 @@
 <nav id="nav-in" hidden>
 <a href="#card" data-route="card">My Card</a>
 <a class="hide-sm" href="#home">Programme</a>
+<a href="#card" id="nav-logout">Log out</a>
 </nav>
 </div>
 </header>
@@ -577,7 +599,7 @@
 <div class="field">
 <label for="j-mobile">Mobile number</label>
 <input id="j-mobile" type="tel" autocomplete="tel" inputmode="tel" required>
-<span class="hint">No password: your card is saved on this phone. New phone? The team can open it again in seconds.</span>
+<span class="hint">No password: your card stays open on this phone. On a new phone, log in with a 6-number code.</span>
 </div>
 <div class="field">
 <label for="j-email">Email</label>
@@ -591,7 +613,7 @@
 </div>
 <div class="field">
 <label for="j-bday">Birthday (optional)</label>
-<input id="j-bday" placeholder="DD / MM" inputmode="numeric" autocomplete="off">
+<input id="j-bday" placeholder="DD / MM" inputmode="numeric" autocomplete="off" maxlength="7">
 <span class="hint">Day and month. Add it 14+ days before your birthday month for the treat.</span>
 </div>
 <label class="check">
@@ -622,17 +644,33 @@
 </div>
 </div>
 <div class="formcol">
-<div class="form" id="signin-box">
-<span class="eyebrow">Open your card</span>
-<h1>Your card lives on your phone</h1>
-<p class="muted">It opens by itself on the phone you joined on. New phone, or cleared your browser? Show the team your member code or Wallet pass when you pay, and they'll open your card on this phone in seconds.</p>
-<div class="bonus">
-<span>No phone with you? Your mobile number works at the bill too.</span>
+<form class="form" id="signin-box" novalidate>
+<span class="eyebrow">Log in</span>
+<h1>Open your card</h1>
+<div id="li-step1" style="display:grid;gap:16px">
+<p class="muted">Type the mobile number or email you joined with. We'll give you a 6-number code to log in. No password needed.</p>
+<div class="field">
+<label for="li-who">Mobile number or email</label>
+<input id="li-who" autocomplete="username" autocapitalize="off" spellcheck="false">
 </div>
-<button class="btn btn-primary" type="button" id="si-retry">Check this phone again</button>
+<p class="err" id="li-err1" hidden></p>
+<button class="btn btn-primary" type="submit" id="li-send">Get my code</button>
+</div>
+<div id="li-step2" hidden style="display:grid;gap:16px">
+<p class="muted" id="li-sent">Type the 6-number code. It works for 10 minutes.</p>
+<div class="bonus" id="li-demo" hidden></div>
+<div class="field">
+<label for="li-code">6-number code</label>
+<input id="li-code" class="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="······">
+</div>
+<p class="err" id="li-err2" hidden></p>
+<button class="btn btn-primary" type="submit" id="li-go">Open my card</button>
+<p class="alt"><button class="linkbtn" type="button" id="li-again">Send a new code</button> · <button class="linkbtn" type="button" id="li-back">Use a different number</button></p>
+</div>
+<span class="hint">At Sanjugo? The team can also open your card on this phone with a QR code. No phone with you? Your mobile number works at the bill.</span>
 <p class="alt">New here? <a href="#join">Join Club 35</a>
 </p>
-</div>
+</form>
 </div>
 </div>
 </div>
@@ -722,38 +760,27 @@
 <span class="l" id="s-gold-l">to Gold</span>
 </div>
 </div>
-<div class="panel">
+<div class="panel" id="r-panel">
 <div class="panel-head">
-<h2>Use your <span id="c-unit">Koban</span>
+<h2>Redeem <span id="c-unit">Koban</span>
 </h2>
-<span class="muted" style="font-size:14px">Try a bill</span>
+<span class="muted" style="font-size:14px" id="r-avail"></span>
 </div>
-<div class="calc">
-<div style="display:grid;gap:12px">
-<div class="field">
-<label for="c-bill">Food and drink on tonight's bill (no service charge)</label>
-<input id="c-bill" type="number" min="0" step="0.01" value="80" inputmode="decimal">
+<div class="rbox" id="r-body">
 </div>
-</div>
-<div class="calc-out" id="c-out">
-</div>
-</div>
-<p class="muted" style="font-size:13px">
-<span id="c-rules">
-</span>
-</p>
 </div>
 <div class="panel" id="v-panel">
 <div class="panel-head">
 <h2>Your perks</h2>
+<span class="muted" style="font-size:14px" id="v-tier"></span>
 </div>
 <div id="v-list">
 </div>
 </div>
 <div class="panel">
 <div class="panel-head">
-<h2>Activity</h2>
-<span class="muted" style="font-size:14px">Latest</span>
+<h2>History</h2>
+<span class="muted" style="font-size:14px">Latest first</span>
 </div>
 <div class="tablewrap">
 <table class="ledger">
@@ -791,6 +818,10 @@
 <span>Koban expire</span>
 <span class="muted" id="t-exp">
 </span>
+</div>
+<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+<button class="btn btn-ghost btn-sm" type="button" id="lo-one">Log out of this phone</button>
+<button class="linkbtn" type="button" id="lo-all" style="font-size:14px">Log out on all my phones</button>
 </div>
 <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:14px">
 <a href="#card" class="muted" id="exp-data">Export my data</a>
@@ -988,6 +1019,9 @@
   // A link from the team (#card=…) puts this guest's card on this phone.
   var hm = location.hash.match(/^#card=([A-Za-z0-9_-]{30,})$/);
   if (hm) { S.token = hm[1]; try { localStorage.setItem(KEY, S.token); } catch (e) {} history.replaceState(null, "", location.pathname + location.search + "#card"); }
+  // A one-time link from the team (staff page or Creator Studio): #open=… logs this phone in.
+  var om = location.hash.match(/^#open=([A-Za-z0-9_-]{30,})$/);
+  if (om) history.replaceState(null, "", location.pathname + location.search + "#card");
 
   if (/workers\.dev$|localhost|127\.0\.0\.1/.test(location.hostname)) { $("testband").hidden = false; }
 
@@ -1175,57 +1209,131 @@
       var cls = h.points > 0 ? "plus" : h.points < 0 ? "minus" : "";
       return "<tr><td class='d'>" + esc(when(h.at)) + "</td><td>" + esc(t) + (s ? "<small>" + esc(s) + "</small>" : "") + "</td><td class='p " + cls + "'>" + (h.points > 0 ? "+" : h.points < 0 ? "−" : "") + fmt(Math.abs(h.points)) + "</td></tr>";
     }).join("") || "<tr><td class='d'></td><td>Nothing yet</td><td></td></tr>";
-    // perks
-    var perks = [];
-    perks.push(["Welcome bonus", c.welcomeLeft > 0 ? (c.welcomeLocked ? "From your next visit" : "Ready") : "Used", c.welcomeLeft > 0 && !c.welcomeLocked]);
-    perks.push(["Gold 10% off (booked in advance)", gold ? c.goldUsesLeft + " left this Gold year" : "Reach Gold to unlock", gold && c.goldUsesLeft > 0]);
-    perks.push(["Birthday treat", c.birthMonth ? "In " + MONTHS[c.birthMonth - 1] : "Add your birthday below", false]);
-    $("v-list").innerHTML = perks.map(function(r){ return "<div class='toggle'><span>" + esc(r[0]) + "</span><span class='" + (r[2] ? "ready" : "muted") + "'>" + esc(r[1]) + "</span></div>"; }).join("");
+    renderPerks();
+    renderRedeem();
     $("t-mkt").checked = !!c.marketing;
-    $("t-bday").innerHTML = c.birthMonth ? esc((c.birthDay ? c.birthDay + " " : "") + MONTHS[c.birthMonth - 1]) : "<button type='button' class='linkbtn' id='bd-add'>Add</button>";
+    $("t-bday").innerHTML = c.birthMonth ? esc((c.birthDay ? c.birthDay + " " : "") + MONTHS[c.birthMonth - 1])
+      : "<span style='display:flex;gap:8px;align-items:center'><input id='bd-in' class='inline-in num' placeholder='DD / MM' inputmode='numeric' aria-label='Birthday, day and month'><button type='button' class='linkbtn' id='bd-save'>Save</button></span>";
+    if ($("bd-in")) bdayMask($("bd-in"));
     $("t-branch").textContent = c.branch || "—";
     $("t-mob").textContent = c.mobileEnd || "";
     $("t-exp").textContent = c.expires ? when(c.expires, true) : "12 months after your last visit";
-    calc();
+  }
+
+  /* Your perks (Letter 1): what every member gets, then Gold — each with where this guest is now */
+  function nextBirthday(c){
+    var now = new Date(), y = +londonToday().slice(0, 4), mo = +londonToday().slice(5, 7), bm = c.birthMonth;
+    var year = bm >= mo ? y : y + 1;
+    // The treat needs the birthday saved 14+ days before the 1st of that month (otherwise it starts the year after).
+    var saved = c.birthSavedAt ? Date.parse(c.birthSavedAt) : 0;
+    if (saved && Date.UTC(year, bm - 1, 1) - saved < 14 * 864e5) year += 1;
+    return year === y && bm === mo ? "This month" : "In " + MONTHS[bm - 1] + (year !== y ? " " + year : "");
+  }
+  function renderPerks(){
+    var c = S.card, p = S.rules || {}, u = U(), gold = c.tier === "gold", dr = c.draws || {};
+    var monthName = dr.month ? MONTHS[+dr.month.slice(5, 7) - 1] : "";
+    var row = function(title, sub, status, cls){ return "<div class='perk-row'><div><b>" + esc(title) + "</b>" + (sub ? "<small>" + esc(sub) + "</small>" : "") + "</div><span class='st " + (cls || "") + "'>" + status + "</span></div>"; };
+    var welcome = c.welcomeLeft > 0 ? (c.welcomeLocked ? "From your next visit" : "Ready now") : "Used";
+    var stepK = Math.round((p.step || 1) * 100);
+    var out = "<div class='perk-h'>Every member</div>" +
+      row((gold ? p.goldRate || 2 : p.rate || 1) + " " + u + " for every £1", "On food and drink at all three Sanjugo. Not on service charge, delivery apps or gift cards.", gold ? "Gold rate" : "Every visit", "ready") +
+      (p.welcome ? row("Welcome bonus: " + fmt(p.welcome) + " " + u + " (" + money(Math.min(p.welcome / 100, p.welcomeCap || 5)) + ")", "Up to " + money(p.welcomeCap || 5) + " off one bill of " + money(p.minBill || 35) + "+.", esc(welcome), c.welcomeLeft > 0 && !c.welcomeLocked ? "ready" : "") : "") +
+      row("Spend your " + u, "Up to " + money(p.earnedCap || 10) + " off a " + money(p.minBill || 35) + "+ food and drink bill, in " + money(p.step || 1) + " steps. One redemption per visit.",
+        c.earnedAvail > 0 ? gbp(c.earnedAvail) + " ready" : "From " + fmt(stepK) + " " + u, c.earnedAvail > 0 ? "ready" : "") +
+      row("Birthday treat", "A treat from us in your birthday month.", c.birthMonth ? esc(nextBirthday(c)) : "<button type='button' class='linkbtn' id='bd-go'>Add your birthday</button>", c.birthMonth ? "ready" : "") +
+      row("Monthly Lucky Pot", "A free prize draw every month, up to £200. Joining and every visit with your card enter you.", dr.inMonth ? "You're in for " + esc(monthName) : "Visit to enter", dr.inMonth ? "ready" : "") +
+      row("Trip to Japan draw", "Once a year: a trip to Japan for two, up to £2,500. Same free entry.", dr.inYear ? "You're in for " + esc(dr.year) : "Visit to enter", dr.inYear ? "ready" : "");
+    out += "<div class='perk-h'>Gold" + (gold ? "" : " · at " + money(p.goldSpend || 3000) + " food and drink in 12 months") + "</div>" +
+      row((p.goldRate || 2) + " " + u + " for every £1", "Double " + u + " on food and drink for your Gold year.", gold ? "On" : "At Gold", gold ? "gold" : "") +
+      row((p.goldPercent || 10) + "% off, twice a year", "Food and drink on visits booked in advance. Tell your server when you pay.", gold ? c.goldUsesLeft + " of " + (p.goldUses || 2) + " left" : "At Gold", gold && c.goldUsesLeft > 0 ? "gold" : "") +
+      row("Mid-year gift", "A gift from the kitchen, half-way through your Gold year.", gold ? "In your Gold year" : "At Gold", gold ? "gold" : "");
+    $("v-list").innerHTML = out;
+    $("v-tier").textContent = gold ? "Gold until " + when(c.goldUntil, true) : "£" + fmt(Math.ceil((c.toGold || 0) / 100)) + " to Gold";
+  }
+
+  /* Redeem: the guest picks how much to take off, gets a QR and a 6-number code, and staff scan or type it */
+  function renderRedeem(){
+    var c = S.card, p = S.rules || {}, u = U(), box = $("r-body");
+    var stepP = Math.round((p.step || 1) * 100), r = c.redeem;
+    $("r-avail").textContent = c.maxOff > 0 ? "Up to " + gbp(c.maxOff) + " today" : "";
+    if (r) {
+      var until = new Date(r.until).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
+      box.innerHTML = "<div class='rqr'><img id='r-qr' alt='Redeem QR code'><div class='rcode'>" + esc(r.code.slice(0, 3) + " " + r.code.slice(3)) + "</div>" +
+        "<div class='ramt'>" + gbp(r.amount) + " off your bill</div><small>Show this to your server when you pay. Valid until " + esc(until) + ".</small></div>" +
+        "<p class='muted' style='font-size:13px;margin:0'>Your " + esc(u) + " only come off when the team adds your bill (" + money(p.minBill || 35) + "+ food and drink). This page updates by itself.</p>" +
+        "<div><button class='linkbtn' type='button' id='r-cancel'>Cancel this code</button></div>";
+      loadQR().then(function(){ var img = $("r-qr"); if (img && S.card && S.card.redeem && S.card.redeem.code === r.code) img.src = qrCanvas("C35R-" + r.code, 420).toDataURL("image/png"); }).catch(function(){});
+      return;
+    }
+    if (!(c.maxOff > 0)) {
+      var why = c.welcomeLocked ? "Your " + gbp(Math.min(c.welcomeLeft, (p.welcomeCap || 5) * 100)) + " welcome bonus is ready from your next visit."
+        : c.earned > 0 ? "You can redeem from " + fmt(stepP) + " " + u + " (" + money(p.step || 1) + "). You have " + fmt(c.earned) + "."
+        : "No " + u + " to redeem yet. You earn " + (c.rate || 1) + " for every £1 on food and drink.";
+      box.innerHTML = "<p class='muted' style='margin:0'>" + esc(why) + "</p>";
+      return;
+    }
+    if (!(S.ramt > 0) || S.ramt > c.maxOff) S.ramt = c.maxOff;
+    var chips = [];
+    for (var a = stepP; a <= c.maxOff; a += stepP) chips.push("<button type='button' class='chip num' data-ramt='" + a + "' aria-pressed='" + (S.ramt === a) + "'>" + money(a / 100) + "</button>");
+    box.innerHTML = "<p style='margin:0'>How much would you like off tonight's bill?</p><div class='chips'>" + chips.join("") + "</div>" +
+      "<p class='muted' style='font-size:13px;margin:0'>" + (c.welcomeAvail > 0 ? "Up to " + gbp(c.welcomeAvail) + " comes from your welcome bonus. " : "") +
+      "Bills of " + money(p.minBill || 35) + "+ food and drink · one redemption per visit · not with other offers." +
+      (c.tier === "gold" && c.goldUsesLeft > 0 ? " Using Gold " + (p.goldPercent || 10) + "% off tonight instead? No code needed, just tell your server." : "") + "</p>" +
+      "<button class='btn btn-primary' type='button' id='r-make'" + (p.open === false ? " disabled" : "") + ">Get my redeem code · " + gbp(S.ramt) + "</button>";
   }
   document.addEventListener("click", function(e){
-    if (!e.target || e.target.id !== "bd-add") return;
-    var v = prompt("Your birthday as day / month, for example 14 / 03");
-    if (!v) return;
+    var t = e.target; if (!t || !S.card) return;
+    if (t.dataset && t.dataset.ramt) { S.ramt = +t.dataset.ramt; renderRedeem(); return; }
+    if (t.id === "r-make") {
+      t.disabled = true; t.textContent = "Making your code…";
+      api("card", { action: "redeem", amount: (S.ramt / 100).toFixed(2) }).then(function(d){ S.card = d.card; renderCard(); poll(true); var b = $("r-panel"); if (b) b.scrollIntoView({ behavior: "smooth", block: "start" }); })
+        .catch(function(x){ toast(x.message); renderRedeem(); });
+    }
+    if (t.id === "r-cancel") api("card", { action: "redeem_cancel" }).then(function(d){ S.card = d.card; renderCard(); toast("Code cancelled. Nothing came off."); }).catch(function(x){ toast(x.message); });
+    if (t.id === "bd-go") { var bi = $("bd-in"); if (bi) { bi.scrollIntoView({ behavior: "smooth", block: "center" }); setTimeout(function(){ bi.focus(); }, 350); } }
+  });
+
+  /* birthday as DD / MM: the slash goes in by itself after the day */
+  function bdayMask(el){
+    el.setAttribute("maxlength", "7");
+    el.addEventListener("input", function(e){
+      var del = !!(e.inputType && e.inputType.indexOf("delete") === 0);
+      var d = el.value.replace(/\D/g, "").slice(0, 4);
+      if (!del && d.length === 1 && +d > 3) d = "0" + d;                               // 5 → 05 /
+      if (!del && d.length === 3 && +d.charAt(2) > 1) d = d.slice(0, 2) + "0" + d.charAt(2); // month 4 → 04
+      el.value = d.length > 2 || (d.length === 2 && !del) ? d.slice(0, 2) + " / " + d.slice(2) : d;
+    });
+  }
+  bdayMask($("j-bday"));
+  var bdayOk = function(v){ var m = String(v).match(/^(\d{2}) \/ (\d{2})$/); if (!m) return false; var dd = +m[1], mm = +m[2]; return mm >= 1 && mm <= 12 && dd >= 1 && dd <= [31,29,31,30,31,30,31,31,30,31,30,31][mm - 1]; };
+  document.addEventListener("click", function(e){
+    if (!e.target || e.target.id !== "bd-save") return;
+    var v = $("bd-in").value;
+    if (!bdayOk(v)) { toast("Type your birthday as day / month, like 14 / 03."); $("bd-in").focus(); return; }
     api("card", { action: "birthday", birthday: v }).then(function(d){ S.card = d.card; renderCard(); toast("Birthday saved."); }).catch(function(x){ toast(x.message); });
   });
 
-  /* "Use your Koban" — try a bill */
-  function calc(){
-    var c = S.card, p = S.rules; if (!c || !p) return;
-    var u = U(), bill = Math.max(0, parseFloat($("c-bill").value) || 0);
-    var use = 0, note;
-    if (bill < p.minBill) note = "Bills under " + money(p.minBill) + " of food and drink can't use " + u + ".";
-    else {
-      use = Math.min(c.maxOff / 100, Math.floor(bill / p.step + 1e-9) * p.step);
-      note = use ? "You can use up to " + money(use) + " on this bill." : c.welcomeLocked ? "Your welcome " + u + " are ready from your next visit." : "Not enough " + u + " yet — keep earning.";
-    }
-    var paid = Math.max(0, bill - use), earn = Math.floor(paid * (c.rate || p.rate) + 1e-9);
-    $("c-out").innerHTML = "<p>" + esc(note) + "</p><div class='calc-row'><span>" + esc(u) + " used</span><b class='num'>" + (use ? "−" + money(use) : "—") + "</b></div>" +
-      "<div class='calc-row'><span>You pay for food and drink</span><b class='num'>£" + paid.toFixed(2) + "</b></div>" +
-      "<div class='calc-row'><span>You earn</span><b class='num'>+" + fmt(earn) + " " + esc(u) + "</b></div>";
-    $("c-rules").textContent = "Bills from " + money(p.minBill) + " · " + money(p.step) + " steps · welcome up to " + money(p.welcomeCap) + " · earned up to " + money(p.earnedCap) + " a visit · one redemption per visit · not with other offers.";
+  /* after the team adds or takes off Koban, the card updates by itself (every 6 seconds while a redeem code is open) */
+  var pollT = null, pollN = 0;
+  function poll(now){
+    if (pollT && !now) return;
+    clearTimeout(pollT); pollN = 0;
+    pollT = setTimeout(pollTick, S.card && S.card.redeem ? 6000 : 15000);
   }
-  $("c-bill").addEventListener("input", calc);
-
-  /* after the team adds or takes off Koban, the card updates by itself */
-  var polling = null;
-  function poll(){
-    if (polling) return;
-    var n = 0;
-    polling = setInterval(function(){
-      if (++n > 40 || !S.card || location.hash.replace("#", "") !== "card" || document.hidden) { if (n > 40 || !S.card) { clearInterval(polling); polling = null; } return; }
-      api("card").then(function(d){
-        var before = S.card ? S.card.points : 0;
-        S.card = d.card; if (d.rules) S.rules = d.rules;
-        if (d.card.points !== before) { var diff = d.card.points - before; renderCard(); toast((diff > 0 ? "+" : "−") + fmt(Math.abs(diff)) + " " + U() + (diff > 0 ? " added. Thank you!" : " used.")); }
-      }).catch(function(x){ if (x.code === "no_card") { forget(); route(); } });
-    }, 15000);
+  function pollTick(){
+    pollT = null;
+    if (!S.card) return;
+    var next = function(){ if (!S.card) return; if (S.card.redeem) pollN = 0; else pollN++; if (pollN <= 40) pollT = setTimeout(pollTick, S.card.redeem ? 6000 : 15000); };
+    if (location.hash.replace("#", "") !== "card" || document.hidden) return next();
+    var before = S.card.points, rBefore = S.card.redeem ? S.card.redeem.code : "";
+    api("card").then(function(d){
+      S.card = d.card; if (d.rules) S.rules = d.rules;
+      var rNow = d.card.redeem ? d.card.redeem.code : "", diff = d.card.points - before;
+      if (diff || rNow !== rBefore) renderCard();
+      if (rBefore && !rNow && diff) toast("Redeemed. Your bill is updated and you now have " + fmt(d.card.points) + " " + U() + ".");
+      else if (rBefore && !rNow) toast("Your redeem code ran out. Make a new one any time.");
+      else if (diff) toast((diff > 0 ? "+" : "−") + fmt(Math.abs(diff)) + " " + U() + (diff > 0 ? " added. Thank you!" : " used."));
+    }).catch(function(x){ if (x.code === "no_card") { forget(); route(); } }).then(next);
   }
 
   /* join */
@@ -1234,6 +1342,7 @@
     var err = $("j-err"); err.hidden = true;
     var fail = function(msg){ err.textContent = msg; err.hidden = false; err.scrollIntoView({ block: "center", behavior: "smooth" }); };
     if (!S.branch) return fail("Please choose your Sanjugo.");
+    if ($("j-bday").value.trim() && !bdayOk($("j-bday").value.trim())) return fail("Type your birthday as day / month, like 14 / 03 (or leave it empty).");
     if (!$("j-agree").checked) return fail("Please tick to confirm you're 18 or over and agree to the Terms and Privacy Policy.");
     var btn = $("j-go"), was = btn.textContent; btn.disabled = true; btn.textContent = "Joining…";
     api("join", { firstName: $("j-first").value, lastName: $("j-last").value, mobile: $("j-mobile").value, email: $("j-email").value, birthday: $("j-bday").value,
@@ -1244,15 +1353,63 @@
         if (location.hash === "#card") route(); else location.hash = "card";
         toast("Welcome to Club 35, " + d.card.firstName + ". " + fmt(d.card.points) + " " + U() + " are on your card.");
       })
-      .catch(function(x){ fail(x.message); })
+      .catch(function(x){
+        if (x.code !== "exists") return fail(x.message);
+        fail(x.message);
+        err.innerHTML = esc(x.message) + " <a href='#signin' id='j-tologin'>Log in</a>";
+        $("j-tologin").addEventListener("click", function(){ $("li-who").value = $("j-mobile").value; });
+      })
       .then(function(){ btn.disabled = false; btn.textContent = was; });
   });
 
-  /* "open my card" = find the card on this phone; on a new phone the team opens it */
-  $("si-retry").addEventListener("click", function(){
-    api("card").then(function(d){ S.card = d.card; if (d.rules) S.rules = d.rules; location.hash = "card"; route(); })
-      .catch(function(){ toast("No card on this phone yet. Show the team your member code when you pay — they'll open it here."); });
-  });
+  /* log in on this phone: mobile or email → 6-number code (texts and emails come in phase 2; until then the team reads it from Creator Studio, or demo mode shows it) */
+  var LI = { who: "" };
+  function liStep(n){ $("li-step1").hidden = n !== 1; $("li-step2").hidden = n !== 2; }
+  function gotIn(d, msg){
+    S.token = d.token; try { localStorage.setItem(KEY, d.token); } catch (e) {}
+    S.card = d.card; if (d.rules) S.rules = d.rules; S.img = null; S.ramt = 0;
+    liStep(1); $("li-code").value = "";
+    if (location.hash === "#card") route(); else location.hash = "card";
+    toast(msg);
+  }
+  function liSend(){
+    var who = $("li-who").value.trim(), err = $("li-err1"); err.hidden = true;
+    if (!who) { err.textContent = "Type the mobile number or email you joined with."; err.hidden = false; return; }
+    var btn = $("li-send"); btn.disabled = true;
+    api("login/start", { who: who }).then(function(d){
+      LI.who = who;
+      $("li-sent").textContent = "Type the 6-number code. It works for " + (d.minutes || 10) + " minutes.";
+      $("li-demo").innerHTML = d.demoCode ? "<span><b>Demo mode:</b> your code is <b class='num'>" + esc(d.demoCode.slice(0, 3) + " " + d.demoCode.slice(3)) + "</b>. From launch it comes to you by text or email.</span>"
+        : "<span>We can't text or email codes just yet. Ask the team at Sanjugo for your code.</span>";
+      $("li-demo").hidden = false;
+      $("li-code").value = ""; $("li-err2").hidden = true; liStep(2); $("li-code").focus();
+    }).catch(function(x){ err.innerHTML = esc(x.message) + (x.code === "not_found" ? " <a href='#join'>Join Club 35</a>" : ""); err.hidden = false; })
+      .then(function(){ btn.disabled = false; });
+  }
+  function liVerify(){
+    var code = $("li-code").value.replace(/\D/g, ""), err = $("li-err2"); err.hidden = true;
+    if (code.length !== 6) { err.textContent = "Type all 6 numbers."; err.hidden = false; return; }
+    var btn = $("li-go"); if (btn.disabled) return; btn.disabled = true;
+    api("login/verify", { who: LI.who, code: code }).then(function(d){ gotIn(d, "You're logged in, " + d.card.firstName + "."); })
+      .catch(function(x){ err.textContent = x.message; err.hidden = false; $("li-code").value = ""; $("li-code").focus(); })
+      .then(function(){ btn.disabled = false; });
+  }
+  $("signin-box").addEventListener("submit", function(e){ e.preventDefault(); if ($("li-step2").hidden) liSend(); else liVerify(); });
+  $("li-code").addEventListener("input", function(){ var v = this.value.replace(/\D/g, "").slice(0, 6); this.value = v; if (v.length === 6) liVerify(); });
+  $("li-again").addEventListener("click", function(){ $("li-who").value = LI.who; liSend(); });
+  $("li-back").addEventListener("click", function(){ liStep(1); $("li-who").focus(); });
+
+  /* log out: this phone, or every phone the card is open on */
+  function logOut(all){
+    if (all && !confirm("Log out on every phone your card is open on? You can log in again with a code.")) return;
+    api("card", { action: all ? "logout_all" : "logout" }).catch(function(){}).then(function(){
+      forget(); location.hash = "signin"; route();
+      toast(all ? "Logged out on all your phones." : "You're logged out. Log in any time with a code.");
+    });
+  }
+  $("lo-one").addEventListener("click", function(){ logOut(false); });
+  $("lo-all").addEventListener("click", function(){ logOut(true); });
+  $("nav-logout").addEventListener("click", function(e){ e.preventDefault(); logOut(false); });
 
   /* your details */
   $("t-mkt").addEventListener("change", function(){
@@ -1300,14 +1457,19 @@
   document.addEventListener("keydown", function(e){ if (e.key === "Escape") $("wallet").hidden = true; });
 
   /* start: the rules, and this phone's card if it has one */
+  var opened = null;
   Promise.all([
     api("info").catch(function(){ return { rules: null }; }),
-    api("card").catch(function(x){ if (x.code === "no_card" && S.token) forget(); return null; }),
+    om ? api("login/link", { ticket: om[1] }).then(function(d){ opened = d; return d; })
+        .catch(function(x){ opened = { err: x.message }; return api("card").catch(function(){ return null; }); })
+      : api("card").catch(function(x){ if (x.code === "no_card" && S.token) forget(); return null; }),
   ]).then(function(res){
     S.rules = res[0].rules;
+    if (opened && opened.token) { S.token = opened.token; try { localStorage.setItem(KEY, opened.token); } catch (e) {} }
     if (res[1]) { S.card = res[1].card; if (res[1].rules) S.rules = res[1].rules; }
     setupRules(); route();
-    if (hm && S.card) toast("Your card is on this phone now, " + S.card.firstName + ".");
+    if ((hm || (opened && opened.token)) && S.card) toast("Your card is on this phone now, " + S.card.firstName + ".");
+    if (opened && opened.err) { if (!S.card) location.hash = "signin"; toast(opened.err); }
   });
 })();
 </script>

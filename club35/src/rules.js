@@ -31,6 +31,8 @@ export const DEFAULT_RULES = {
   privacy: "",
   marketingText: "Optional: send me Club 35 offers, news and prize draw updates by email and WhatsApp. I can switch these off any time.",
   bonuses: [],               // bonus Koban for campaigns (Valentine's double Koban…) — see bonusesToday below
+  loginOnScreen: false,      // DEMO ONLY: show the 6-number login code on the guest's screen (no text/email sender yet). Off = the code goes to Creator Studio → Club 35 → Log
+  redeemMinutes: 30,         // how long a guest's redeem code (My Card → Redeem) stays valid
 };
 
 const num = (v, d, lo, hi) => {
@@ -68,6 +70,8 @@ export function normRules(saved) {
     privacy: String(s.privacy || ""),
     marketingText: String(s.marketingText || D.marketingText).slice(0, 400),
     bonuses: normBonuses(s.bonuses, branches.length ? branches.map((b) => b.name) : D.branches.map((b) => b.name)),
+    loginOnScreen: !!s.loginOnScreen,
+    redeemMinutes: Math.round(num(s.redeemMinutes, D.redeemMinutes, 5, 240)),
   };
 }
 
@@ -229,6 +233,21 @@ export function quoteVisit(m, rules, { subtotal, take = "none", amount = 0, book
     flagged: sub > P(rules.flagOver),
     toPay: sub - discount,
   };
+}
+
+// A guest asking for a redeem code on My Card (before the bill is known): the same limits staff see.
+// The bill itself (£35+) is checked when staff record it.
+export function redeemCheck(m, rules, amount, now) {
+  const L = limits(m, rules, now);
+  if (!(L.maxOff > 0)) {
+    if (L.welcomeLocked) return fail("welcome_locked", `Your welcome ${rules.unit} can be used from your next visit.`);
+    return fail("too_few", `You can redeem once you have ${L.stepP} ${rules.unit} (£${rules.step}).`);
+  }
+  const a = Math.round(+amount || 0);
+  if (!(a > 0)) return fail("amount", "Pick how much to take off.");
+  if (a % L.stepP) return fail("amount", `${rules.unit} come off in £${rules.step} steps.`);
+  if (a > L.maxOff) return fail("amount", `You can redeem up to £${(L.maxOff / 100).toFixed(2)} on one bill.`);
+  return { ok: true, amount: a, source: a <= L.welcomeAvail ? "welcome" : "earned" };
 }
 
 // Gold status after a visit or on a re-check. spend12: eligible spend (pence) in the last 12 months.

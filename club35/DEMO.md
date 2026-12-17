@@ -42,6 +42,21 @@ The test link shows an orange "Team preview" band. Nothing here is real money, a
   - The staff screen says which **Club 35** till button to press.
 - **Switch the setting off again afterwards.**
 
+**4b. The guest redeems from their phone (added 17 Dec)**
+- On My Card → **Redeem Koban**, the guest taps an amount (£1 steps, up to what they can use today) → **Get my redeem code**.
+- A big QR and a 6-number code show, valid for 30 minutes. Nothing comes off yet.
+- On the staff device, **scan the QR** or **type the 6 numbers**. The guest opens with **Koban** and their amount already picked, plus "Redeem code … · they asked for £X off".
+- Enter the bill and receipt → Confirm. The done screen says which till button to press and "redeem code … used".
+- Within a few seconds the guest's phone updates by itself ("Redeemed…") and the code can't be used again.
+
+**4c. Log out and log in (added 17 Dec)**
+- On My Card, tap **Log out** (top) — the phone goes to the log-in screen.
+- Type the mobile or email → **Get my code** → type the 6 numbers → the card opens.
+- Where's the code? No text/email sender yet, so:
+  - **Demo mode:** Creator Studio → Club 35 → Settings → switch on "Demo: show login codes on the guest's screen" → Save. The code then shows on the phone. **Switch it off after the demo.**
+  - **Off (default):** the code shows in Creator Studio → Club 35 → Overview (live activity) and Log, for the team to read out.
+- Creator Studio → Members → open the guest → **Logins** tab: every phone (how they got in, phone type, last seen, logged out or not), and **Log out everywhere** for a lost phone.
+
 **5. Gold**
 - Creator Studio → **Members** → open the guest → **Make Gold** (reason: "Team demo").
 - On the staff device, scan them: **Gold 10%** is already picked. Record **£200** and tick "booked in advance".
@@ -72,6 +87,7 @@ The test link shows an orange "Team preview" band. Nothing here is real money, a
 - Birthday and Gold mid-year vouchers (waiting for Yan's £ values)
 - Automatic expiry (12 months) and deletion (24 months)
 - A real Apple/Google Wallet pass that updates itself
+- Sending login codes by text or email (phase 2: needs an email or SMS sender; until then demo mode or the team reads the code from the Log)
 - The club35.sanjugo.co.uk address
   - Don't print table QR codes until this is set up, because the test link will change.
 

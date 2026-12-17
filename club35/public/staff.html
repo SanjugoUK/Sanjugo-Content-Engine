@@ -233,8 +233,8 @@
       "<h1>Find a guest</h1>" +
       (closed ? "<div class='warn'>Club 35 is switched off in Creator Studio → Club 35 → Settings. You can still look guests up.</div>" : "") +
       "<button class='btn orange big wide' id='scan' style='margin-top:12px'>Scan their card</button>" +
-      "<p class='small' style='margin:16px 0 6px'>Or type their member code, mobile, or the last 4 digits of their mobile:</p>" +
-      "<form class='search' id='sf'><input id='q' type='search' autocomplete='off' autocapitalize='characters' spellcheck='false' placeholder='A4821 or 0123' aria-label='Member code or mobile'>" +
+      "<p class='small' style='margin:16px 0 6px'>Or type their 6-number redeem code, member code, mobile, or the last 4 digits of their mobile:</p>" +
+      "<form class='search' id='sf'><input id='q' type='search' autocomplete='off' autocapitalize='characters' spellcheck='false' placeholder='482 913, A4821 or 0123' aria-label='Redeem code, member code or mobile'>" +
       "<button class='btn' type='submit'" + (busy ? " disabled" : "") + ">Find</button></form>" +
       (warn ? "<div class='err'>" + h(warn) + "</div>" : "") +
       (results ? (results.length ? results.map(function(r, i){ return "<button class='item' data-i='" + i + "'><b>" + h(fullName(r)) + "</b><span>" + h(r.codeShow) + " · " + h(r.mobileEnd) + (r.status === "suspended" ? " · suspended" : "") + "</span><em>" + n(r.points) + " " + h(u()) + "</em></button>"; }).join("")
@@ -266,13 +266,19 @@
     busy = true; warn = "";
     api("find?q=" + encodeURIComponent(v)).then(function(d){
       busy = false; results = d.results;
-      if (results.length === 1) return open(results[0].id);
+      if (results.length === 1) return open(results[0].id, d.redeem);
       view = "home"; render();
     }).catch(function(e){ busy = false; warn = e.message; results = null; view = "home"; render(); });
   }
-  function open(id){
+  // rd: the guest's redeem code (they picked an amount on My Card). Scanning their member QR finds an open one too.
+  function open(id, rd){
     app.innerHTML = "<p class='muted'>Opening…</p>";
-    api("member?id=" + encodeURIComponent(id)).then(function(d){ member = d.member; view = "member"; F = {bill: "", receipt: "", take: (member.tier === "gold" && member.goldUsesLeft > 0) ? "gold10" : "none", amount: 0, booked: !!member.booking, ask: false}; warn = ""; render(); })
+    api("member?id=" + encodeURIComponent(id)).then(function(d){
+      member = d.member; view = "member"; warn = "";
+      var r = rd || member.redeem;
+      F = {bill: "", receipt: "", take: r ? "koban" : (member.tier === "gold" && member.goldUsesLeft > 0) ? "gold10" : "none", amount: r ? r.amount : 0, redeem: r || null, booked: !!member.booking, ask: false};
+      render();
+    })
       .catch(function(e){ warn = e.message; view = "home"; render(); });
   }
 
@@ -345,7 +351,7 @@
       if (!(m.maxOff > 0)) { q.note = "Nothing to take off today — see why above."; return q; }
       if (sub < minP) { q.note = u() + " can be used on bills of £" + rules.minBill + "+ of food and drink."; return q; }
       if (!a) { q.note = "Pick how much to take off."; return q; }
-      if (a > sub || a > m.maxOff) { q.note = "That's more than they can use."; return q; }
+      if (a > sub || a > m.maxOff) { q.note = "That's more than they can use." + (F.redeem && a === F.redeem.amount ? " Pick a smaller amount and tell the guest." : ""); return q; }
       q.off = a; q.source = a <= m.welcomeAvail ? "welcome" : "earned";
     } else if (F.take === "gold10") {
       if (rules.goldNeedsBooking && !F.booked) { q.note = "Tick to confirm it was booked in advance."; return q; }
@@ -375,6 +381,7 @@
     // From OpenTable once it's connected (Club 35 → Settings → Connections); until then there's never a booking here.
     if (m.booking) tags.push("<span class='tag ok'>Booked on " + h(m.booking.system) + (m.booking.at ? " " + h(new Date(m.booking.at).toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit", timeZone: "Europe/London"})) : "") + (m.booking.party ? " · " + h(m.booking.party) : "") + "</span>");
     (m.bonuses || []).forEach(function(b){ tags.push("<span class='tag bonus'>" + h(b.name) + ": " + h(b.label) + " today" + (b.minBill ? " on £" + b.minBill + "+" : "") + "</span>"); });
+    if (F.redeem) tags.push("<span class='tag ok'>Redeem code " + h(F.redeem.code.slice(0, 3) + " " + F.redeem.code.slice(3)) + " · they asked for " + gbp(F.redeem.amount) + " off</span>");
     if (m.visitsToday) tags.push("<span class='tag wait'>Already " + m.visitsToday + " visit" + (m.visitsToday > 1 ? "s" : "") + " today</span>");
     var q = quote(), minP = Math.round(rules.minBill * 100), sub = pence(F.bill);
     var chips = [];
@@ -424,8 +431,8 @@
       var go = $("go"); if (go) go.addEventListener("click", record);
     }
     $("cardqr").addEventListener("click", function(){
-      if (!confirm("Open " + m.firstName + "'s card on their phone? Any older link to their card stops working.")) return;
-      api("card-link", {id: m.id}).then(function(d){ showQr(d.url, "Ask " + m.firstName + " to scan this with their phone camera. Their card opens there."); })
+      if (!confirm("Open " + m.firstName + "'s card on their phone? The QR works once, for 30 minutes.")) return;
+      api("card-link", {id: m.id}).then(function(d){ showQr(d.url, "Ask " + m.firstName + " to scan this with their phone camera. Their card opens there (works once, for 30 minutes)."); })
         .catch(function(e){ warn = e.message; renderMember(); });
     });
   }
@@ -457,7 +464,7 @@
     var v = last.visit, m = last.member;
     app.innerHTML = bar() +
       "<div class='ok'><b>+" + n(v.earned) + " " + h(u()) + "</b>" + (v.bonusPoints ? "<div style='margin-top:4px;font-size:16px'>incl. +" + n(v.bonusPoints) + " " + h(v.bonusName) + " bonus — tell them!</div>" : "") + "<div style='margin-top:6px;font-size:17px'>" + h(m.firstName) + " now has " + n(m.points) + " " + h(u()) + " (" + gbp(m.worth) + ")</div></div>" +
-      (v.off ? "<div class='till'>On the till, press <b>" + (v.take === "gold10" ? "Club 35 Gold 10%" : "Club 35 Koban") + "</b> and take <b>" + gbp(v.off) + "</b> off.<br><span class='small'>Receipt " + h(v.receipt) + "</span></div>" : "<p class='muted' style='margin-top:12px'>Nothing to change on the till. Receipt " + h(v.receipt) + ".</p>") +
+      (v.off ? "<div class='till'>On the till, press <b>" + (v.take === "gold10" ? "Club 35 Gold 10%" : "Club 35 Koban") + "</b> and take <b>" + gbp(v.off) + "</b> off.<br><span class='small'>Receipt " + h(v.receipt) + (v.redeemUsed ? " · redeem code " + h(v.redeemUsed.slice(0, 3) + " " + v.redeemUsed.slice(3)) + " used" : "") + "</span></div>" : "<p class='muted' style='margin-top:12px'>Nothing to change on the till. Receipt " + h(v.receipt) + ".</p>") +
       (v.goldUp ? "<div class='ok' style='margin-top:12px;background:#F6EBD2;color:#7A5A12'><b style='font-size:22px'>They're Gold now</b>Tell them: 2 " + h(u()) + " per £1 and two 10% off visits this year.</div>" : "") +
       (v.flagged ? "<div class='warn'>Over £" + rules.flagOver + ": recorded and flagged for a manager to check.</div>" : "") +
       "<div class='row2' style='margin-top:16px'><button class='btn orange' id='next'>Next guest</button><button class='btn ghost' id='und'>Undo</button></div>" +

@@ -219,6 +219,34 @@ This is **not connected**. It's built so that connecting OpenTable later means a
 
 ---
 
+## 6. Club 35: log in / log out, redeem codes, birthday box, perks (built 17 Dec, not live yet)
+
+**Guests (My Card)**
+- **Birthday box** on the join form: type the day and the " / " goes in by itself, then the month (14 → "14 / ", then 03). A single digit like 5 becomes "05 / ".
+- **Log in:** mobile or email → 6-number code (10 minutes, 5 tries) → card opens. Wrong code says how many tries are left.
+- **Log out** (top of the page, and in Your details) — and "Log out on all my phones".
+- A card can be open on up to 5 phones at once; logging in on a 6th logs the oldest out.
+- **Redeem** replaces the "Use your Koban" calculator: pick £1–£10 (or the £5 welcome), get a QR + 6-number code for 30 minutes. Koban only come off when staff record the bill.
+- **Your perks**, rewritten from Letter 1: earn rate, welcome £5 (ready / next visit / used), spend up to £10, birthday treat (shows the month, and next year if it was added less than 14 days before), monthly Lucky Pot and Japan draw ("You're in for December"), then the Gold perks (2 per £1, 10% off twice, mid-year gift) with "At Gold" or what's left.
+- My Card order: card + QR to show → value → Redeem → perks → history → details.
+
+**Staff page**
+- Scan the guest's redeem QR or type the 6 numbers → the guest opens with Koban and their amount picked. Scanning their normal card also finds an open redeem code.
+- "Open their card on their phone" QR now works **once, for 30 minutes** (it no longer logs out their other phones).
+
+**Creator Studio → Club 35**
+- Member → **Logins** tab (how, phone type, last seen, logged out and why) and **Log out everywhere**.
+- Log / live activity: login codes (with the code, for the team to read out), logins, logouts, redeem codes made / used / cancelled.
+- Settings: **"Demo: show login codes on the guest's screen"** (off by default — turn on only for demos) and **"Guests' redeem codes last"** (30 minutes).
+
+**Not yet (phase 2):** sending the code by text or email. Until then the team reads it from the Log, or demo mode shows it on screen. Note for phase 2: when codes are sent, the "we can't find that number" message should become neutral, so nobody can check who's a member.
+
+**Tested on this Mac (made-up member, deleted afterwards):** join with the birthday box ("14 / 04"; month 4 → "04"); perks show April 2027 and "You're in for December"; redeem £8 → staff typed 890 317 → £62.40 bill → −£8.00, earns 54 → guest phone updated by itself; the same code refused afterwards; £11 and £2.50 refused; cancel works; log out → code from the Log → wrong code "4 tries left" → right code logs in; demo mode shows the code and logs in by email; staff QR link logs in once and is refused the second time; Logins tab shows all three phones; Log out everywhere sends the phone back to log in; an old card key (from before today) still opens and moves into the login history. Rules tests 26/26.
+
+**Publishing:** Club 35 app (`wrangler deploy` — adds 3 new empty tables: sessions, login_codes, redeems) then Creator Studio (git push). Cards already open on phones keep working.
+
+---
+
 ## What wasn't touched
 
 Keywords, Links and ManyChat; DMs; Campaigns (apart from the campaign name list moving there with the sidebar change); POS.

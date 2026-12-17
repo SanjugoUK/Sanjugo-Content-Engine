@@ -3,8 +3,7 @@
 // admins can change things, other signed-in roles can look.
 import { normRules, DEFAULT_RULES, normMobile, normEmail, parseBirthday, showMobile, codeShow, londonDay, addMonths, normBonuses, bonusLabel } from "./rules.js";
 import {
-  HttpError, nowIso, uid, randToken, sha256hex, getRules, publicRules, branchByName, auditStmt, ledgerStmt, memberView, refreshGold, pinLookup, spend12, closeMember,
-} from "./db.js";
+  HttpError, nowIso, uid, randToken, sha256hex, getRules, publicRules, branchByName, auditStmt, ledgerStmt, memberView, refreshGold, pinLookup, spend12, closeMember, cardLinkStmt } from "./db.js";
 import { afterMemberChange, connectStatus, saveConnect, runOutbox } from "./connect.js";
 import { recordVisit, undoVisit, cleanReceipt } from "./visit.js";
 import { pence } from "./rules.js";
@@ -206,13 +205,15 @@ async function adminRouteInner(env, path, opts) {
     const { results: draws } = await DB.prepare("SELECT draw_id, source, created_at FROM draw_entries WHERE member_id = ?1 ORDER BY created_at DESC").bind(m.id).all();
     const { results: links } = await DB.prepare("SELECT system, place, ext_id, created_at FROM links WHERE member_id = ?1").bind(m.id).all();
     const { results: bookings } = await DB.prepare("SELECT system, branch, at, party, status FROM bookings WHERE member_id = ?1 ORDER BY at DESC LIMIT 20").bind(m.id).all();
+    const { results: sessions } = await DB.prepare("SELECT id, how, by_name, device, created_at, last_seen_at, ended_at, end_reason FROM sessions WHERE member_id = ?1 ORDER BY created_at DESC LIMIT 50").bind(m.id).all();
     return {
       member: Object.assign(view, { email: m.email || "", mobile: showMobile(m.mobile), source: m.source, termsVersion: m.terms_version, termsAt: m.terms_at,
         goldFrom: m.gold_from, goldUntilRaw: m.gold_until, tierRaw: m.tier, lastLogin: m.last_login_at, note: m.note || "" }),
       visits: (visits || []).map((v) => ({ id: v.id, at: v.created_at, branch: v.branch, receipt: v.receipt, subtotal: v.subtotal_p, take: v.take, off: v.discount_p, earned: v.points_earned,
         staff: v.staff_name, flagged: !!v.flagged, undone: !!v.undone_at, undoneBy: v.undone_by, paper: v.source === "paper", day: v.day, bonusPoints: v.bonus_points || 0 })),
       ledger: (ledger || []).map((l) => ({ at: l.created_at, kind: l.kind, points: l.points, welcome: l.welcome, by: l.by_name, byKind: l.by_kind, note: l.note, branch: l.branch })),
-      audit: (audit || []).map(rowAudit), draws: draws || [], links: links || [], bookings: bookings || [], branches: rules.branches.map((x) => x.name), unit: rules.unit, step: rules.step,
+      audit: (audit || []).map(rowAudit), draws: draws || [], links: links || [], bookings: bookings || [],
+      logins: (sessions || []).map((x) => ({ id: x.id, how: x.how, by: x.by_name || "", device: x.device || "", at: x.created_at, seen: x.last_seen_at, ended: x.ended_at, why: x.end_reason || "" })), branches: rules.branches.map((x) => x.name), unit: rules.unit, step: rules.step,
     };
   }
 
@@ -266,6 +267,7 @@ async function adminRouteInner(env, path, opts) {
       ...(m.points ? [ledgerStmt(env, { member: m.id, kind: "wipe", points: -m.points, welcome: -m.welcome_left, by: who, note: "Suspended: " + reason })] : []),
       DB.prepare("UPDATE members SET status = 'suspended', points = 0, welcome_left = 0, tier = 'member', gold_from = NULL, gold_until = NULL, gold_uses_left = 0 WHERE id = ?1").bind(m.id),
       DB.prepare("DELETE FROM draw_entries WHERE member_id = ?1").bind(m.id),
+      DB.prepare("UPDATE redeems SET cancelled_at = ?2 WHERE member_id = ?1 AND used_at IS NULL AND cancelled_at IS NULL").bind(m.id, nowIso()),
       auditStmt(env, { who, action: "suspended", member: m.id, detail: { reason, wiped: m.points } }),
     ]);
     return { ok: true };
@@ -303,9 +305,18 @@ async function adminRouteInner(env, path, opts) {
     needAdmin();
     const m = await getMember(b.id);
     if (m.status !== "active") throw new HttpError(400, "Not an active member.");
-    const token = randToken();
-    await DB.batch([DB.prepare("UPDATE members SET card_hash = ?2 WHERE id = ?1").bind(m.id, await sha256hex(token)), auditStmt(env, { who, action: "card_reopened", member: m.id })]);
-    return { url: base(env) + "/#card=" + token };
+    const l = await cardLinkStmt(env, m.id, "admin_link", who.name || "Manager");
+    await DB.batch([l.stmt, auditStmt(env, { who, action: "card_reopened", member: m.id })]);
+    return { url: base(env) + "/#open=" + l.ticket };
+  }
+  // Logs the guest out on every phone (lost phone, or a shared one). They log in again with a code, or staff open the card.
+  if (path === "member/logout-all" && POST) {
+    needAdmin();
+    const m = await getMember(b.id);
+    const at = nowIso();
+    const r = await DB.prepare("UPDATE sessions SET ended_at = ?2, end_reason = 'manager' WHERE member_id = ?1 AND ended_at IS NULL").bind(m.id, at).run();
+    await auditStmt(env, { who, action: "logout_all", member: m.id, detail: { phones: (r.meta && r.meta.changes) || 0 } }).run();
+    return { ok: true, phones: (r.meta && r.meta.changes) || 0 };
   }
 
   /* ---------- Connections (OpenTable later) — see src/connect.js ---------- */

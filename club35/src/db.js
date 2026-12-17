@@ -77,6 +77,21 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS outbox_status ON outbox(status, created_at)`,
   // Short set-up codes (6 numbers, 1 hour) — typed on a new staff device instead of opening the long link.
   `CREATE TABLE IF NOT EXISTS device_codes (hash TEXT PRIMARY KEY, device_id TEXT NOT NULL, until TEXT NOT NULL)`,
+  // Guest logins: one row per phone a guest is logged in on (its own key), kept as their login history.
+  //   how: join | code (6-number login code) | staff (QR from the staff page) | manager (Creator Studio) | before (opened before login history existed, Dec 2026)
+  `CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, member_id TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, how TEXT NOT NULL, by_name TEXT, device TEXT,
+    created_at TEXT NOT NULL, last_seen_at TEXT, ended_at TEXT, end_reason TEXT)`,
+  `CREATE INDEX IF NOT EXISTS sessions_member ON sessions(member_id, created_at)`,
+  // One-time ways in: 6-number login codes (10 minutes) and card links from staff or managers (30 minutes, work once).
+  `CREATE TABLE IF NOT EXISTS login_codes (id TEXT PRIMARY KEY, member_id TEXT NOT NULL, kind TEXT NOT NULL, secret_hash TEXT NOT NULL, by_name TEXT,
+    until TEXT NOT NULL, tries INTEGER NOT NULL DEFAULT 0, used_at TEXT, created_at TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS login_codes_member ON login_codes(member_id, created_at)`,
+  `CREATE INDEX IF NOT EXISTS login_codes_secret ON login_codes(secret_hash)`,
+  // Redeem codes: a guest picks how much to take off on My Card, gets a QR + 6-number code, and staff scan or type it.
+  `CREATE TABLE IF NOT EXISTS redeems (id TEXT PRIMARY KEY, code TEXT NOT NULL, member_id TEXT NOT NULL, amount_p INTEGER NOT NULL,
+    created_at TEXT NOT NULL, until TEXT NOT NULL, used_at TEXT, visit_id TEXT, cancelled_at TEXT)`,
+  `CREATE INDEX IF NOT EXISTS redeems_code ON redeems(code, until)`,
+  `CREATE INDEX IF NOT EXISTS redeems_member ON redeems(member_id, created_at)`,
 ];
 
 // Columns added after the first launch (CREATE TABLE IF NOT EXISTS doesn't add them to tables that already exist).
@@ -136,6 +151,7 @@ export const publicRules = (r) => ({
   goldSpend: r.goldSpend, goldMonths: r.goldMonths, goldUses: r.goldUses, goldPercent: r.goldPercent, goldNeedsBooking: r.goldNeedsBooking, flagOver: r.flagOver,
   undoMinutes: r.undoMinutes, expiryMonths: r.expiryMonths, branches: r.branches,
   termsVersion: r.termsVersion, terms: r.terms, privacy: r.privacy, marketingText: r.marketingText,
+  loginOnScreen: r.loginOnScreen, redeemMinutes: r.redeemMinutes,
   // Bonus Koban campaigns running now or coming up (guests' cards show the ones marked "show"; managers see all in Settings → Bonus Koban).
   bonuses: (r.bonuses || []).filter((b) => b.on && b.to >= londonDay()).map((b) => ({ id: b.id, name: b.name, from: b.from, to: b.to, kind: b.kind, value: b.value,
     label: bonusLabel(b, r.unit), days: b.days, branches: b.branches, who: b.who, minBill: b.minBill, cap: b.cap, show: b.show, withKoban: b.withKoban })),
@@ -155,8 +171,11 @@ export async function newCode(env, letter) {
 }
 
 // Finds what someone typed or scanned: a member code (A4821 / "A 4821"), a full mobile, or the last 4 digits of one.
+// Also a guest's redeem code from My Card: 6 numbers ("482 913"), or its QR ("C35R-482913").
 export function parseLookup(q) {
   const s = String(q || "").trim();
+  const rd = s.toUpperCase().replace(/[\s-]/g, "").match(/^(?:C35R)?(\d{6})$/);
+  if (rd) return { redeem: rd[1] };
   const code = s.toUpperCase().replace(/[^A-Z0-9]/g, "").match(/^([A-Z])(\d{4})$/);
   if (code) return { code: code[1] + code[2] };
   const d = s.replace(/\D/g, "");
@@ -197,6 +216,49 @@ export function drawEntryStmts(env, memberId, source, at) {
   return out;
 }
 
+/* ---------- guest logins ---------- */
+
+// "iPhone · Safari" — shown in the member's login history in Creator Studio. Nothing else about the phone is kept.
+export function deviceLabel(ua) {
+  const s = String(ua || "");
+  const dev = /iPad/.test(s) ? "iPad" : /iPhone/.test(s) ? "iPhone" : /Android/.test(s) ? (/Mobile/.test(s) ? "Android phone" : "Android tablet")
+    : /Macintosh/.test(s) ? "Mac" : /Windows/.test(s) ? "Windows PC" : /CrOS/.test(s) ? "Chromebook" : /Linux/.test(s) ? "Linux" : "Unknown device";
+  const br = /Edg\//.test(s) ? "Edge" : /SamsungBrowser/.test(s) ? "Samsung Internet" : /CriOS|Chrome\//.test(s) ? "Chrome" : /FxiOS|Firefox\//.test(s) ? "Firefox" : /Safari\//.test(s) ? "Safari" : "";
+  return br ? dev + " · " + br : dev;
+}
+
+// A guest can be logged in on a few phones at once; the oldest is logged out when they log in on one more.
+export const MAX_PHONES = 5;
+export async function sessionStmts(env, memberId, how, request, byName) {
+  const token = randToken(), at = nowIso();
+  return {
+    token,
+    stmts: [
+      env.DB.prepare(`UPDATE sessions SET ended_at = ?2, end_reason = 'too_many' WHERE member_id = ?1 AND ended_at IS NULL
+        AND id NOT IN (SELECT id FROM sessions WHERE member_id = ?1 AND ended_at IS NULL ORDER BY created_at DESC LIMIT ?3)`).bind(memberId, at, MAX_PHONES - 1),
+      env.DB.prepare("INSERT INTO sessions (id, member_id, token_hash, how, by_name, device, created_at, last_seen_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)")
+        .bind(uid("se"), memberId, await sha256hex(token), how, byName || null, deviceLabel(request && request.headers.get("User-Agent")), at),
+    ],
+  };
+}
+
+// A one-time link that opens a member's card on a phone (staff page or Creator Studio). Works once, for 30 minutes.
+export async function cardLinkStmt(env, memberId, kind, byName) {
+  const ticket = randToken();
+  return {
+    ticket,
+    stmt: env.DB.prepare("INSERT INTO login_codes (id, member_id, kind, secret_hash, by_name, until, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)")
+      .bind(uid("lc"), memberId, kind, await sha256hex("lt:" + ticket), byName || null, new Date(Date.now() + 30 * 60000).toISOString(), nowIso()),
+  };
+}
+
+// The guest's open redeem code, if they have one.
+export async function openRedeem(env, memberId) {
+  const r = await env.DB.prepare("SELECT id, code, amount_p, until FROM redeems WHERE member_id = ?1 AND used_at IS NULL AND cancelled_at IS NULL AND until > ?2 ORDER BY created_at DESC LIMIT 1")
+    .bind(memberId, nowIso()).first();
+  return r ? { id: r.id, code: r.code, amount: r.amount_p, until: r.until } : null;
+}
+
 // Eligible spend in the last 12 months (what earned Koban: food and drink, less anything taken off).
 export async function spend12(env, memberId) {
   const r = await env.DB.prepare("SELECT COALESCE(SUM(earn_base_p), 0) AS s FROM visits WHERE member_id = ?1 AND undone_at IS NULL AND created_at >= ?2")
@@ -229,9 +291,17 @@ export async function memberView(env, m, rules, opts = {}) {
     spend12: s12, toGold: gold ? 0 : Math.max(0, Math.round(rules.goldSpend * 100) - s12),
     expires: m.last_earn_at ? addMonths(m.last_earn_at, rules.expiryMonths) : null,
     joined: m.joined_at, lastVisit: m.last_visit_at, status: m.status,
-    marketing: !!m.marketing, birthDay: m.birth_day || null, birthMonth: m.birth_month || null,
+    marketing: !!m.marketing, birthDay: m.birth_day || null, birthMonth: m.birth_month || null, birthSavedAt: m.birth_saved_at || null,
     mobileEnd: m.mobile ? "•••• " + m.mobile.slice(-3) : "",
+    redeem: await openRedeem(env, m.id),
   };
+  if (!opts.staff) {
+    // Which prize draws they're in now (My Card → Your perks).
+    const month = londonDay().slice(0, 7), year = month.slice(0, 4);
+    const { results: de } = await env.DB.prepare("SELECT draw_id FROM draw_entries WHERE member_id = ?1 AND draw_id IN (?2, ?3)").bind(m.id, "monthly-" + month, "annual-" + year).all();
+    const ids = (de || []).map((x) => x.draw_id);
+    out.draws = { month, year, inMonth: ids.includes("monthly-" + month), inYear: ids.includes("annual-" + year) };
+  }
   if (opts.history !== false) {
     const { results } = await env.DB.prepare(`SELECT l.kind, l.points, l.welcome, l.note, l.created_at, l.branch, v.subtotal_p, v.take, v.discount_p, v.receipt
       FROM ledger l LEFT JOIN visits v ON v.id = l.visit_id WHERE l.member_id = ?1 ORDER BY l.created_at DESC LIMIT 25`).bind(m.id).all();
@@ -258,6 +328,9 @@ export async function closeMember(env, m, who, why) {
       marketing = 0, points = 0, welcome_left = 0, tier = 'member', gold_uses_left = 0, status = 'closed', closed_at = ?2 WHERE id = ?1`).bind(m.id, at),
     env.DB.prepare("DELETE FROM draw_entries WHERE member_id = ?1").bind(m.id),
     env.DB.prepare("DELETE FROM links WHERE member_id = ?1").bind(m.id),
+    env.DB.prepare("UPDATE sessions SET ended_at = ?2, end_reason = 'closed' WHERE member_id = ?1 AND ended_at IS NULL").bind(m.id, at),
+    env.DB.prepare("DELETE FROM login_codes WHERE member_id = ?1").bind(m.id),
+    env.DB.prepare("UPDATE redeems SET cancelled_at = ?2 WHERE member_id = ?1 AND used_at IS NULL AND cancelled_at IS NULL").bind(m.id, at),
     env.DB.prepare("UPDATE bookings SET member_id = NULL WHERE member_id = ?1").bind(m.id),
     env.DB.prepare("DELETE FROM outbox WHERE member_id = ?1 AND status = 'pending'").bind(m.id),
     auditStmt(env, { who, action: "closed", member: m.id, detail: { why } }),

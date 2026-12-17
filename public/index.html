@@ -5776,11 +5776,14 @@ const c35When = iso => iso ? new Date(iso).toLocaleString("en-GB", {day:"numeric
 const c35Day = iso => iso ? new Date(iso).toLocaleDateString("en-GB", {day:"numeric", month:"short", year:"numeric", timeZone:"Europe/London"}) : "—";
 const C35_TAKE = {none:"", koban:"Koban", gold10:"Gold 10%"};
 const C35_ACTIONS = {join:"Joined", visit:"Visit", undo:"Visit undone", adjust:"Koban adjusted", suspended:"Suspended", restored:"Restored", closed:"Account deleted",
-  gold_up:"Reached Gold", gold_on:"Gold switched on", gold_off:"Gold switched off", gold_renewed:"Gold renewed", gold_ended:"Gold ended", card_reopened:"Card opened on a phone",
+  gold_up:"Reached Gold", gold_on:"Gold switched on", gold_off:"Gold switched off", gold_renewed:"Gold renewed", gold_ended:"Gold ended", card_reopened:"Card link made for a phone",
+  login_code:"Login code made", card_login:"Logged in", card_logout:"Logged out", logout_all:"Logged out on every phone", redeem_made:"Redeem code made", redeem_cancelled:"Redeem code cancelled", redeem_used:"Redeem code used",
   details_changed:"Details changed", offers_on:"Offers on", offers_off:"Offers off", birthday_added:"Birthday added", staff_added:"Staff added", staff_pin_reset:"Staff PIN reset",
   staff_off:"Staff switched off", device_added:"Device added", device_relinked:"Device set-up link", device_ready:"Device set up", device_off:"Device switched off", settings:"Settings changed", bonus_added:"Bonus added", bonus_changed:"Bonus changed", bonus_deleted:"Bonus deleted",
   visit_paper:"Visit from paper log", draw_free:"Free draw entry added", draw_free_removed:"Free draw entry removed", draw_picked:"Draw winner picked", draw_redrawn:"Draw redrawn",
   draw_contacted:"Draw winner contacted", draw_claimed:"Draw prize given"};
+const C35_LOGIN_HOW = {join:"Joined on this phone", code:"Login code", staff:"Staff QR", manager:"Creator Studio link", before:"Opened before login history (Dec 2026)"};
+const C35_LOGOUT_WHY = {logout:"they logged out", logout_all:"they logged out on all phones", manager:"a manager logged them out", too_many:"logged in on a newer phone (5 max)", closed:"account deleted"};
 const c35Pill = (text, tone) => { const t = {gold:["#7A5A12","#F6EBD2"], ok:["var(--green)","var(--green-soft)"], bad:["var(--red)","var(--red-soft)"], warn:["var(--amber)","var(--amber-soft)"]}[tone] || ["var(--ink-soft)","var(--surface-2)"];
   return <span style={{fontSize:11, fontWeight:700, padding:"2px 8px", borderRadius:99, background:t[1], color:t[0], whiteSpace:"nowrap"}}>{text}</span>; };
 const c35Th = {textAlign:"left", padding:"8px 10px", fontSize:11.5, color:"var(--ink-mute)", fontWeight:700, textTransform:"uppercase", letterSpacing:".03em", borderBottom:"1px solid var(--border)", whiteSpace:"nowrap"};
@@ -6001,7 +6004,14 @@ function c35Says(a){
     case "join": return <><b>{a.name || who}</b> joined{a.code ? " ("+a.code+")" : ""}{d.source ? <span style={{color:"var(--ink-mute)"}}> · from {d.source}</span> : null}</>;
     case "visit": return <><b>{who}</b> added a visit for <b>{m}</b> · {c35Gbp(d.subtotal)}{d.off ? " · "+(C35_TAKE[d.take]||"")+" −"+c35Gbp(d.off) : ""} · +{c35N(d.earned)} Koban{d.bonus ? " (incl. +"+c35N(d.bonusPoints)+" "+d.bonus+")" : ""}{d.flagged ? <> {c35Pill("Over £500", "bad")}</> : null}</>;
     case "undo": return <><b>{who}</b> undid visit #{a.receipt || d.receipt} for <b>{m}</b></>;
-    case "card_reopened": return <><b>{m || who}</b>'s card was opened on a phone{a.whoKind==="staff" ? " by "+who : ""}</>;
+    case "card_reopened": return <><b>{who}</b> made a one-time link to open <b>{m}</b>'s card on a phone</>;
+    case "login_code": return <><b>{m || who}</b> asked for a login code{d.code ? <>: <b style={{fontFamily:"var(--mono, monospace)", letterSpacing:".08em"}}>{d.code.slice(0,3)+" "+d.code.slice(3)}</b> <span style={{color:"var(--ink-mute)"}}>(read it to them · works 10 min)</span></> : d.shown ? <span style={{color:"var(--ink-mute)"}}> · shown {d.shown}</span> : null}{d.device ? <span style={{color:"var(--ink-mute)"}}> · {d.device}</span> : null}</>;
+    case "card_login": return <><b>{m || who}</b> logged in {({code:"with a code", staff:"from a staff QR", manager:"from a Creator Studio link", join:"by joining"})[d.how] || ""}{d.by ? " ("+d.by+")" : ""}{d.device ? <span style={{color:"var(--ink-mute)"}}> · {d.device}</span> : null}</>;
+    case "card_logout": return <><b>{m || who}</b> logged out{d.device ? <span style={{color:"var(--ink-mute)"}}> · {d.device}</span> : null}</>;
+    case "logout_all": return <><b>{who}</b> logged <b>{m}</b> out on every phone{d.phones!=null ? " ("+d.phones+")" : ""}</>;
+    case "redeem_made": return <><b>{m || who}</b> made a redeem code for {c35Gbp(d.off)} off{d.code ? <span style={{color:"var(--ink-mute)"}}> · {d.code.slice(0,3)+" "+d.code.slice(3)}</span> : null}</>;
+    case "redeem_cancelled": return <><b>{m || who}</b> cancelled their redeem code</>;
+    case "redeem_used": return <><b>{who}</b> used <b>{m}</b>'s redeem code {d.code ? d.code.slice(0,3)+" "+d.code.slice(3) : ""} · {c35Gbp(d.off)} off{d.asked && d.asked!==d.off ? " (asked "+c35Gbp(d.asked)+")" : ""}{d.receipt ? " · #"+d.receipt : ""}</>;
     case "adjust": return <><b>{who}</b> changed <b>{m}</b>'s Koban{d.points ? " ("+(d.points>0?"+":"")+c35N(d.points)+")" : ""}{d.why ? <span style={{color:"var(--ink-mute)"}}> · {d.why}</span> : null}</>;
     case "staff_added": case "staff_pin_reset": case "staff_off": return <><b>{who}</b>: {(C35_ACTIONS[a.action]||a.action).toLowerCase()} — {d.staff}</>;
     case "device_added": case "device_relinked": case "device_off": return <><b>{who}</b>: {(C35_ACTIONS[a.action]||a.action).toLowerCase()} — {d.device}</>;
@@ -6227,12 +6237,13 @@ function C35Member({id, admin, toast, onClose, onChange}){
             {m.status==="active" && <Button size="sm" onClick={()=>setAct({kind:"gold", on: m.tier!=="gold", reason:""})}>{m.tier==="gold" ? "Remove Gold" : "Make Gold"}</Button>}
             <Button size="sm" onClick={()=>setAct({kind:"edit", firstName:m.firstName, lastName:m.lastName, mobile:m.mobile, email:m.email, birthday:m.birthMonth ? m.birthDay+"/"+m.birthMonth : "", marketing:m.marketing, note:m.note})}>Edit details</Button>
             {m.status==="active" && <Button size="sm" onClick={async()=>{ const r = await run("member/card-link", {}, "New card link ready"); if(r) setLink(r.url); }}>Open card on a phone</Button>}
+            {(d.logins||[]).some(x=>!x.ended) && <ConfirmButton confirmLabel="Log them out on every phone?" onConfirm={()=>run("member/logout-all", {}, "Logged out on every phone")}>Log out everywhere</ConfirmButton>}
             {m.status==="active" ? <Button size="sm" onClick={()=>setAct({kind:"suspend", reason:""})} style={{color:"var(--red)"}}>Suspend</Button>
               : <Button size="sm" onClick={()=>run("member/restore", {}, "Restored")}>Restore</Button>}
             <ConfirmButton confirmLabel="Delete their details for good?" onConfirm={()=>run("member/close", {reason:"Deleted by a manager"}, "Account closed and details deleted")}>Delete</ConfirmButton>
           </div>}
           {link && <Card style={{padding:14, marginTop:12, border:"1px solid var(--accent)"}}><div style={{display:"flex", gap:14, alignItems:"center", flexWrap:"wrap"}}>
-            <LoyQr text={link}/><div style={{flex:"1 1 220px", fontSize:13, lineHeight:1.5}}>Ask {m.firstName} to scan this with their phone camera — their card opens there. Older links to their card stop working.<div style={{marginTop:8}}><Button size="sm" onClick={()=>loyCopy(link, "Card link", toast)}>Copy link</Button> <Button size="sm" variant="ghost" onClick={()=>setLink("")}>Done</Button></div></div></div></Card>}
+            <LoyQr text={link}/><div style={{flex:"1 1 220px", fontSize:13, lineHeight:1.5}}>Ask {m.firstName} to scan this with their phone camera — their card opens there. The link works once, for 30 minutes.<div style={{marginTop:8}}><Button size="sm" onClick={()=>loyCopy(link, "Card link", toast)}>Copy link</Button> <Button size="sm" variant="ghost" onClick={()=>setLink("")}>Done</Button></div></div></div></Card>}
           {act && <Card style={{padding:14, marginTop:12}}>
             {act.kind==="adjust" && <div style={{display:"grid", gridTemplateColumns:"140px 1fr", gap:10}}>
               <Field label="Koban (+ or −)"><input value={act.points} onChange={e=>setAct({...act, points:e.target.value})} placeholder="e.g. 200 or -150" style={campInput}/></Field>
@@ -6259,7 +6270,7 @@ function C35Member({id, admin, toast, onClose, onChange}){
             </div>
           </Card>}
           <div style={{display:"flex", gap:4, marginTop:16, borderBottom:"1px solid var(--border)"}}>
-            {[["visits","Visits", d.visits.length], ["ledger","Koban history", d.ledger.length], ["audit","Log", d.audit.length], ["draws","Draw entries", d.draws.length], ...((d.bookings||[]).length || (d.links||[]).length ? [["bookings","Bookings", (d.bookings||[]).length]] : [])].map(([k,l,c])=>
+            {[["visits","Visits", d.visits.length], ["ledger","Koban history", d.ledger.length], ["audit","Log", d.audit.length], ["draws","Draw entries", d.draws.length], ["logins","Logins", (d.logins||[]).filter(x=>!x.ended).length+" on"], ...((d.bookings||[]).length || (d.links||[]).length ? [["bookings","Bookings", (d.bookings||[]).length]] : [])].map(([k,l,c])=>
               <button key={k} onClick={()=>setView(k)} style={{padding:"8px 10px", border:"none", background:"none", cursor:"pointer", fontSize:13, fontWeight:600, color:view===k ? "var(--ink)" : "var(--ink-mute)", borderBottom:"2px solid "+(view===k ? "var(--accent)" : "transparent"), marginBottom:-1}}>{l} <span style={{fontWeight:500, color:"var(--ink-mute)"}}>{c}</span></button>)}
           </div>
           <div style={{overflowX:"auto", maxHeight:320, overflowY:"auto"}}>
@@ -6275,6 +6286,12 @@ function C35Member({id, admin, toast, onClose, onChange}){
             {view==="audit" && <table style={{width:"100%", borderCollapse:"collapse"}}><tbody>{d.audit.map(a=><tr key={a.id}>
               <td style={c35Td}>{c35When(a.at)}</td><td style={c35Td}>{C35_ACTIONS[a.action] || a.action}</td><td style={c35Td}>{a.who} <span style={{color:"var(--ink-mute)"}}>({a.whoKind})</span></td>
               <td style={c35Td}>{a.branch}{a.detail && a.detail.reason ? " · "+a.detail.reason : ""}{a.detail && a.detail.receipt ? " · #"+a.detail.receipt : ""}</td></tr>)}</tbody></table>}
+            {view==="logins" && <table style={{width:"100%", borderCollapse:"collapse"}}><tbody>{(d.logins||[]).map(x=><tr key={x.id} style={{opacity:x.ended ? .6 : 1}}>
+              <td style={c35Td}>{c35When(x.at)}</td>
+              <td style={c35Td}>{C35_LOGIN_HOW[x.how] || x.how}{x.by ? " · "+x.by : ""}</td>
+              <td style={c35Td}>{x.device}</td>
+              <td style={c35Td}>{x.ended ? <>Logged out {c35When(x.ended)} <span style={{color:"var(--ink-mute)"}}>· {C35_LOGOUT_WHY[x.why] || x.why}</span></> : <>{c35Pill("Logged in", "ok")} <span style={{color:"var(--ink-mute)"}}>last seen {c35When(x.seen)}</span></>}</td></tr>)}
+              {!(d.logins||[]).length && <tr><td style={c35Td}>No logins yet.</td></tr>}</tbody></table>}
             {view==="draws" && <table style={{width:"100%", borderCollapse:"collapse"}}><tbody>{d.draws.map(x=><tr key={x.draw_id}><td style={c35Td}>{x.draw_id}</td><td style={c35Td}>{x.source}</td><td style={c35Td}>{c35When(x.created_at)}</td></tr>)}
               {!d.draws.length && <tr><td style={c35Td}>No entries.</td></tr>}</tbody></table>}
             {view==="bookings" && <div>
@@ -6296,7 +6313,7 @@ function C35Log({open, toast}){
   const load = ()=>{ const p = new URLSearchParams(Object.entries(f).filter(([,v])=>v)); c35Api("log?"+p.toString()).then(d=>{ setRows(d.rows); setPinStaff(d.pinStaff || null); }).catch(e=>{ setRows([]); toast(e.message, "danger"); }); };
   useEffect(()=>{ const t = setTimeout(load, 300); return ()=>clearTimeout(t); }, [f]);
   const detail = a => { const x = a.detail || {}; return [x.receipt && "#"+x.receipt, x.subtotal!=null && "£"+(x.subtotal/100).toFixed(2), x.off ? (C35_TAKE[x.take]||"")+" −£"+(x.off/100).toFixed(2) : "",
-    x.earned!=null && "+"+x.earned, x.points!=null && (x.points>0 ? "+" : "")+x.points+" Koban", x.reason, x.staff, x.device, x.day && "visit day "+x.day, x.draw, x.winner && "winner "+x.winner, x.name, x.flagged && "FLAGGED", x.changed && Object.keys(x.changed).join(", ")].filter(Boolean).join(" · "); };
+    x.earned!=null && "+"+x.earned, x.points!=null && (x.points>0 ? "+" : "")+x.points+" Koban", x.reason, x.staff, x.device, x.code && "code "+x.code, x.how && "via "+x.how, x.day && "visit day "+x.day, x.draw, x.winner && "winner "+x.winner, x.name, x.flagged && "FLAGGED", x.changed && Object.keys(x.changed).join(", ")].filter(Boolean).join(" · "); };
   return (
     <div>
       <div style={{display:"flex", gap:8, flexWrap:"wrap", marginBottom:12}}>
@@ -6606,7 +6623,7 @@ const C35_FIELDS = [
   ["Earning", [["rate","Member earns per £1","Koban"], ["goldRate","Gold earns per £1","Koban"]]],
   ["Using Koban", [["minBill","Smallest food and drink bill","£"], ["step","Steps of","£"], ["earnedCap","Earned Koban: most off a visit","£"], ["expiryMonths","Koban expire after no earn for","months"]]],
   ["Gold", [["goldSpend","Eligible spend in 12 months","£"], ["goldMonths","Gold lasts","months"], ["goldUses","10% off uses a Gold year","uses"], ["goldPercent","Gold takes off","%"]]],
-  ["Checks", [["flagOver","Flag bills over","£"], ["undoMinutes","Staff can undo for","minutes"]]],
+  ["Checks", [["flagOver","Flag bills over","£"], ["undoMinutes","Staff can undo for","minutes"], ["redeemMinutes","Guests' redeem codes last","minutes"]]],
 ];
 /* Club 35 → Connections: other systems (OpenTable first). Ready to plug in; the code is club35/src/connect.js + connectors/. */
 function C35Connect({toast}){
@@ -6682,6 +6699,7 @@ function C35Settings({toast}){
         <label style={{display:"flex", gap:10, alignItems:"center", fontSize:13.5}}><Toggle on={f.open} onChange={v=>setF({...f, open:v})}/> <span><b>Club 35 is on</b><br/><span style={{color:"var(--ink-mute)", fontSize:12.5}}>Off = no new sign-ups and no visits recorded</span></span></label>
         <label style={{display:"flex", gap:10, alignItems:"center", fontSize:13.5}}><Toggle on={f.welcomeSameVisit} onChange={v=>setF({...f, welcomeSameVisit:v})}/> <span><b>Welcome usable on the joining day</b><br/><span style={{color:"var(--ink-mute)", fontSize:12.5}}>Off (agreed for now) = from their next visit. Letter 1 says same visit if £35+.</span></span></label>
         <label style={{display:"flex", gap:10, alignItems:"center", fontSize:13.5}}><Toggle on={f.goldNeedsBooking!==false} onChange={v=>setF({...f, goldNeedsBooking:v})}/> <span><b>Gold 10% only on booked visits</b><br/><span style={{color:"var(--ink-mute)", fontSize:12.5}}>On (Letter 1) = staff tick "booked in advance" (OpenTable ticks it). Off = any visit.</span></span></label>
+        <label style={{display:"flex", gap:10, alignItems:"center", fontSize:13.5}}><Toggle on={!!f.loginOnScreen} onChange={v=>setF({...f, loginOnScreen:v})}/> <span><b>Demo: show login codes on the guest's screen</b><br/><span style={{color:f.loginOnScreen ? "var(--red)" : "var(--ink-mute)", fontSize:12.5}}>{f.loginOnScreen ? "On: anyone who knows a member's mobile or email can open their card. Turn off before real guests use it." : "Off = codes show in Log for the team to read out, until texts or emails are set up (phase 2)."}</span></span></label>
       </div>
       {C35_FIELDS.map(([group, fields])=><div key={group}>
         <div style={{...loyHead, marginBottom:8}}>{group}</div>

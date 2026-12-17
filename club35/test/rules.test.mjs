@@ -1,7 +1,8 @@
 // The worked examples from Letter 1 §4 and the Letter 2 Phase 4 test cases.  Run: node --test club35/test
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normRules, quoteVisit, limits, goldCheck, welcomeUnlocked, normMobile, parseBirthday, pence } from "../src/rules.js";
+import { normRules, quoteVisit, limits, goldCheck, welcomeUnlocked, normMobile, parseBirthday, pence, redeemCheck } from "../src/rules.js";
+import { parseLookup, deviceLabel } from "../src/db.js";
 
 const R = normRules({});
 const JOINED_EARLIER = "2026-12-01T12:00:00.000Z";
@@ -200,4 +201,37 @@ test("bonus: no stacking with Koban use unless the bonus allows it (Letter 1)", 
   const on = normRules({ bonuses: [{ ...val, withKoban: true }] });
   const q3 = quoteVisit(m, on, { subtotal: 8000, take: "koban", amount: 1000, now: "2027-02-14T19:30:00.000Z" });
   assert.equal(q3.bonusPoints, 70); assert.equal(q3.pointsEarned, 140);
+});
+
+/* ---------- guest redeem codes and log-in (17 Dec 2026) ---------- */
+
+test("redeem: guest can ask for £1 steps up to what staff could take off", () => {
+  const m = member({ points: 2350 });
+  assert.deepEqual(redeemCheck(m, R, 1000, NOW), { ok: true, amount: 1000, source: "earned" });
+  assert.equal(redeemCheck(m, R, 1100, NOW).ok, false);          // £10 cap on earned Koban
+  assert.equal(redeemCheck(m, R, 550, NOW).code, "amount");       // £1 steps only
+  assert.equal(redeemCheck(m, R, 0, NOW).code, "amount");
+});
+
+test("redeem: welcome bonus from the next visit, up to £5; not on the joining day", () => {
+  const joinedToday = member({ points: 500, welcome_left: 500, joined_at: NOW });
+  assert.equal(redeemCheck(joinedToday, R, 500, NOW).code, "welcome_locked");
+  const next = member({ points: 500, welcome_left: 500 });
+  assert.deepEqual(redeemCheck(next, R, 500, NOW), { ok: true, amount: 500, source: "welcome" });
+  assert.equal(redeemCheck(next, R, 600, NOW).ok, false);
+  assert.equal(redeemCheck(member({ points: 60 }), R, 100, NOW).code, "too_few");
+});
+
+test("staff search: a 6-number redeem code or its QR, member codes and mobiles still work", () => {
+  assert.deepEqual(parseLookup("482 913"), { redeem: "482913" });
+  assert.deepEqual(parseLookup("C35R-482913"), { redeem: "482913" });
+  assert.deepEqual(parseLookup("a 4821"), { code: "A4821" });
+  assert.deepEqual(parseLookup("0123"), { last4: "0123" });
+  assert.deepEqual(parseLookup("07700 900123"), { mobileDigits: "447700900123" });
+});
+
+test("login history shows the phone type only", () => {
+  assert.equal(deviceLabel("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"), "iPhone · Safari");
+  assert.equal(deviceLabel("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"), "Android phone · Chrome");
+  assert.equal(deviceLabel(""), "Unknown device");
 });

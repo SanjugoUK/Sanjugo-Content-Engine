@@ -89,6 +89,8 @@ test("Gold 10% needs: Gold, uses left, and booked in advance", () => {
   assert.equal(quoteVisit(member(), R, { subtotal: 20000, take: "gold10", booked: true, now: NOW }).code, "not_gold");
   assert.equal(quoteVisit(gold({ gold_uses_left: 0 }), R, { subtotal: 20000, take: "gold10", booked: true, now: NOW }).code, "no_gold_uses");
   assert.equal(quoteVisit(gold(), R, { subtotal: 20000, take: "gold10", booked: false, now: NOW }).code, "not_booked");
+  // Managers can switch the booking rule off in Settings; then Gold 10% works on any visit.
+  assert.equal(quoteVisit(gold(), { ...R, goldNeedsBooking: false }, { subtotal: 20000, take: "gold10", booked: false, now: NOW }).discount, 2000);
 });
 
 test("Gold that has run out earns at the Member rate", () => {
@@ -131,4 +133,71 @@ test("mobile, birthday and money typed by people", () => {
   assert.equal(parseBirthday("31/02"), null);
   assert.equal(pence("£45.60"), 4560);
   assert.ok(Number.isNaN(pence("12.345")));
+});
+
+/* ---------- Bonus Koban for campaigns (Settings → Bonus Koban) ---------- */
+const VAL = "2027-02-14T19:30:00.000Z"; // Sunday 14 Feb 2027, evening in London
+const withBonuses = (...bonuses) => normRules({ bonuses });
+const valentines = { id: "b_val", name: "Valentine's Day", from: "2027-02-14", to: "2027-02-14", kind: "multiply", value: 2 };
+
+test("Valentine's double Koban: £60 earns 120 on the day, 60 the day after", () => {
+  const R2 = withBonuses(valentines);
+  const q = quoteVisit(member(), R2, { subtotal: 6000, now: VAL, branch: "Angel" });
+  assert.equal(q.basePoints, 60);
+  assert.equal(q.bonusPoints, 60);
+  assert.equal(q.pointsEarned, 120);
+  assert.equal(q.bonusName, "Valentine's Day");
+  assert.equal(quoteVisit(member(), R2, { subtotal: 6000, now: "2027-02-15T12:00:00.000Z" }).pointsEarned, 60);
+});
+
+test("Double Koban doubles Gold's 2 per £1 too, and only counts the part paid (after Gold 10%)", () => {
+  const R2 = withBonuses(valentines);
+  const q = quoteVisit(gold(), R2, { subtotal: 20000, take: "gold10", booked: true, now: VAL });
+  assert.equal(q.discount, 2000);
+  assert.equal(q.basePoints, 360);
+  assert.equal(q.pointsEarned, 720);
+});
+
+test("Bonus limits: branch, Gold only, smallest bill, most per visit, days of the week", () => {
+  const b = { ...valentines, branches: ["Angel"], who: "gold", minBill: 50, cap: 150 };
+  const R2 = withBonuses(b);
+  assert.equal(quoteVisit(gold(), R2, { subtotal: 20000, now: VAL, branch: "Victoria" }).bonusPoints, 0, "other branch");
+  assert.equal(quoteVisit(member(), R2, { subtotal: 20000, now: VAL, branch: "Angel" }).bonusPoints, 0, "members not Gold");
+  assert.equal(quoteVisit(gold(), R2, { subtotal: 4000, now: VAL, branch: "Angel" }).bonusPoints, 0, "under £50");
+  assert.equal(quoteVisit(gold(), R2, { subtotal: 20000, now: VAL, branch: "Angel" }).bonusPoints, 150, "capped at 150");
+  // Weekends of February only (Sat 6, Sun 0): Monday 15 Feb gets nothing.
+  const R3 = withBonuses({ ...valentines, id: "b_wk", from: "2027-02-01", to: "2027-02-28", days: [0, 6] });
+  assert.equal(quoteVisit(member(), R3, { subtotal: 6000, now: VAL }).bonusPoints, 60);
+  assert.equal(quoteVisit(member(), R3, { subtotal: 6000, now: "2027-02-15T12:00:00.000Z" }).bonusPoints, 0);
+});
+
+test("Extra Koban per visit; two bonuses on one day → the bigger one only; switched-off bonus does nothing", () => {
+  const extra = { id: "b_x", name: "Launch week", from: "2027-02-10", to: "2027-02-20", kind: "extra", value: 200 };
+  const R2 = withBonuses(valentines, extra);
+  assert.equal(quoteVisit(member(), R2, { subtotal: 6000, now: VAL }).bonusPoints, 200, "+200 beats +60");
+  assert.equal(quoteVisit(member(), R2, { subtotal: 30000, now: VAL }).bonusPoints, 300, "double (300) beats +200");
+  assert.equal(quoteVisit(member(), withBonuses({ ...valentines, on: false }), { subtotal: 6000, now: VAL }).bonusPoints, 0);
+});
+
+test("Bad bonus settings are dropped or tidied", () => {
+  const R2 = withBonuses({ id: "b1", name: "", from: "2027-02-14" }, { id: "b2", name: "Back to front", from: "2027-02-14", to: "2027-02-01" },
+    { id: "b3", name: "Huge", from: "2027-02-14", kind: "multiply", value: 50, days: [0, 1, 2, 3, 4, 5, 6], branches: ["Shoreditch", "Angel", "Victoria", "Nowhere"] });
+  assert.equal(R2.bonuses.length, 1);
+  assert.equal(R2.bonuses[0].value, 10, "×10 at most");
+  assert.deepEqual(R2.bonuses[0].days, [], "every day");
+  assert.deepEqual(R2.bonuses[0].branches, [], "every branch");
+  assert.equal(R2.bonuses[0].to, "2027-02-14", "one-day bonus");
+});
+
+test("bonus: no stacking with Koban use unless the bonus allows it (Letter 1)", () => {
+  const val = { id: "val", name: "Valentine's Day", from: "2027-02-14", to: "2027-02-14", kind: "multiply", value: 2 };
+  const m = { tier: "member", points: 2350, welcome_left: 0, joined_at: "2026-12-01T12:00:00Z" };
+  const off = normRules({ bonuses: [val] });
+  const q1 = quoteVisit(m, off, { subtotal: 8000, take: "koban", amount: 1000, now: "2027-02-14T19:30:00.000Z" });
+  assert.equal(q1.ok, true); assert.equal(q1.bonusPoints, 0); assert.equal(q1.pointsEarned, 70);
+  const q2 = quoteVisit(m, off, { subtotal: 8000, take: "none", now: "2027-02-14T19:30:00.000Z" });
+  assert.equal(q2.pointsEarned, 160);
+  const on = normRules({ bonuses: [{ ...val, withKoban: true }] });
+  const q3 = quoteVisit(m, on, { subtotal: 8000, take: "koban", amount: 1000, now: "2027-02-14T19:30:00.000Z" });
+  assert.equal(q3.bonusPoints, 70); assert.equal(q3.pointsEarned, 140);
 });

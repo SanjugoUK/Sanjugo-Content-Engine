@@ -9,9 +9,9 @@ The test link shows an orange "Team preview" band. Nothing here is real money, a
 
 1. In Creator Studio, go to **Club 35 → Staff & devices**.
 2. **Add staff:** one person per branch (for example "Demo Shoreditch", "Demo Angel" and "Demo Victoria").
-   - Each PIN shows only once, so write it down.
+   - You type each person's 4-number PIN (or tap "Make one for me"). Easy ones like 1234 aren't allowed.
 3. **Add device:** for example "Demo iPad · Angel".
-   - Open the set-up QR **on the phone or iPad you'll use as the staff device**: scan it with the camera.
+   - On the phone or iPad you'll use as the staff device, open the staff page and **type the 6-number code** shown (works for 1 hour). Scanning the QR also works.
    - Then add the page to the home screen.
 4. **Join QR codes:** keep this tab open on a laptop or screen so people can scan to join.
 
@@ -32,7 +32,7 @@ The test link shows an orange "Team preview" band. Nothing here is real money, a
 **3. Show the safety checks**
 - Record receipt **1001** again. It's blocked with the message "already on Club 35 … by Demo Angel".
 - Try Koban on a **£30** bill. It's blocked because the minimum is £35.
-- Record **£620**. It's accepted, then shows as a **flagged bill** in Creator Studio → Today.
+- Record **£620**. It's accepted, then shows as a **flagged bill** in Creator Studio → Overview.
 - Press **Undo** on the last visit. It's allowed for 15 minutes.
 
 **4. Using Koban**
@@ -44,18 +44,22 @@ The test link shows an orange "Team preview" band. Nothing here is real money, a
 
 **5. Gold**
 - Creator Studio → **Members** → open the guest → **Make Gold** (reason: "Team demo").
-- On the staff device, record **£200** with **Gold 10%** and tick "booked in advance".
+- On the staff device, scan them: **Gold 10%** is already picked. Record **£200** and tick "booked in advance".
   - It takes **£20** off and earns **360** Koban (2 per £1).
   - Gold 10% uses go from 2 to 1.
 - The guest's card turns gold and shows "Gold 10% off · 1 of 2 left".
 
 **6. Manager view (Creator Studio)**
-- **Today:** numbers per branch, Koban given and used, still on cards, flagged bills.
+- **Overview:** pick Today / 7 / 30 / 90 days / 12 months / All time. Numbers vs the period before, charts, per branch and per staff member, closest to Gold, and a live activity feed.
 - **Members:** search, profile, visits, Koban history and log.
   - Adjust Koban, Suspend, Delete.
   - "Open card on a phone" is for guests who change phone.
 - **Log:** every action with who did it (staff PIN, manager or guest), as a CSV.
 - **Settings:** every number from Letter 1 (an amber note shows if you change one from Letter 1).
+- **Gold 10%:** every Gold member's 2 → 1 → 0 counter, every use, and who is close to Gold.
+- **Prize draws:** this month's entries (joins + visits), "Add free entry", then "Pick a winner at random". It shows who won, how to contact them within 7 days, and redraw after 14 days.
+- **Paper log:** open a member → "Add visit from paper log" → Check → Add visit. In the Log, typing a Staff PIN shows whose it is.
+- **Settings → Bonus Koban for campaigns** (top of Settings): tap "Valentine's Day · double" and save. It shows "Coming up" (Sun 14 Feb 2027) and appears on guests' cards. To show it working today, add a one-day Double bonus for today, record a £60 visit on the staff page (Earns +120, incl. +60 bonus), then delete the test bonus.
 
 ## After the demo
 
@@ -64,8 +68,8 @@ The test link shows an orange "Team preview" band. Nothing here is real money, a
 
 ## Not in this prototype yet
 
-- Prize draws and the free-entry form
-- Birthday and Gold mid-year vouchers
+- The online free-entry form (managers add free entries by hand in Prize draws for now)
+- Birthday and Gold mid-year vouchers (waiting for Yan's £ values)
 - Automatic expiry (12 months) and deletion (24 months)
 - A real Apple/Google Wallet pass that updates itself
 - The club35.sanjugo.co.uk address

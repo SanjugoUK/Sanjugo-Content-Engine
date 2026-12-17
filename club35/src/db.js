@@ -1,6 +1,6 @@
 // Club 35 database: tables, settings and shared helpers.
 // Tables for later phases (draws, vouchers, events, links) are created now, so new modules switch on without moving data.
-import { normRules, codeShow, showMobile, limits, londonDay, goldCheck, isGold, addMonths } from "./rules.js";
+import { normRules, codeShow, showMobile, limits, londonDay, goldCheck, isGold, addMonths, bonusLabel } from "./rules.js";
 
 export class HttpError extends Error {
   constructor(status, message, code) { super(message); this.status = status; this.code = code || null; }
@@ -75,11 +75,26 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS outbox (id TEXT PRIMARY KEY, system TEXT NOT NULL, member_id TEXT NOT NULL, why TEXT, status TEXT NOT NULL DEFAULT 'pending',
     tries INTEGER NOT NULL DEFAULT 0, error TEXT, created_at TEXT NOT NULL, done_at TEXT)`,
   `CREATE INDEX IF NOT EXISTS outbox_status ON outbox(status, created_at)`,
+  // Short set-up codes (6 numbers, 1 hour) — typed on a new staff device instead of opening the long link.
+  `CREATE TABLE IF NOT EXISTS device_codes (hash TEXT PRIMARY KEY, device_id TEXT NOT NULL, until TEXT NOT NULL)`,
 ];
+
+// Columns added after the first launch (CREATE TABLE IF NOT EXISTS doesn't add them to tables that already exist).
+const ADD_COLUMNS = [
+  ["visits", "bonus_id", "TEXT"],                                // which bonus Koban campaign this visit got (Settings → Bonus Koban)
+  ["visits", "bonus_points", "INTEGER NOT NULL DEFAULT 0"],     // how many of points_earned came from it
+];
+async function addColumns(env) {
+  for (const [t, c, type] of ADD_COLUMNS) {
+    const { results } = await env.DB.prepare(`PRAGMA table_info(${t})`).all();
+    if ((results || []).some((r) => r.name === c)) continue;
+    await env.DB.prepare(`ALTER TABLE ${t} ADD COLUMN ${c} ${type}`).run().catch((e) => { if (!/duplicate column/i.test(String(e.message))) throw e; });
+  }
+}
 
 let schemaReady = null;
 export function ensureSchema(env) {
-  if (!schemaReady) schemaReady = env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s))).catch((e) => { schemaReady = null; throw e; });
+  if (!schemaReady) schemaReady = env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s))).then(() => addColumns(env)).catch((e) => { schemaReady = null; throw e; });
   return schemaReady;
 }
 
@@ -118,9 +133,12 @@ export async function getRules(env) {
 export const publicRules = (r) => ({
   unit: r.unit, open: r.open, welcome: r.welcome, welcomeCap: r.welcomeCap, welcomeSameVisit: r.welcomeSameVisit,
   rate: r.rate, goldRate: r.goldRate, minBill: r.minBill, step: r.step, earnedCap: r.earnedCap,
-  goldSpend: r.goldSpend, goldMonths: r.goldMonths, goldUses: r.goldUses, goldPercent: r.goldPercent, flagOver: r.flagOver,
+  goldSpend: r.goldSpend, goldMonths: r.goldMonths, goldUses: r.goldUses, goldPercent: r.goldPercent, goldNeedsBooking: r.goldNeedsBooking, flagOver: r.flagOver,
   undoMinutes: r.undoMinutes, expiryMonths: r.expiryMonths, branches: r.branches,
   termsVersion: r.termsVersion, terms: r.terms, privacy: r.privacy, marketingText: r.marketingText,
+  // Bonus Koban campaigns running now or coming up (guests' cards show the ones marked "show"; managers see all in Settings → Bonus Koban).
+  bonuses: (r.bonuses || []).filter((b) => b.on && b.to >= londonDay()).map((b) => ({ id: b.id, name: b.name, from: b.from, to: b.to, kind: b.kind, value: b.value,
+    label: bonusLabel(b, r.unit), days: b.days, branches: b.branches, who: b.who, minBill: b.minBill, cap: b.cap, show: b.show, withKoban: b.withKoban })),
 });
 
 export const branchByName = (r, name) => r.branches.find((b) => b.name.toLowerCase() === String(name || "").trim().toLowerCase()) || null;
@@ -166,14 +184,15 @@ export function ledgerStmt(env, l) {
     .bind(uid("lg"), l.member, l.kind, l.points, l.welcome || 0, l.visit || null, l.by ? l.by.kind : null, l.by ? l.by.id || null : null, l.by ? l.by.name || null : null, l.branch || null, l.note || null, l.at || nowIso());
 }
 
-// Prize-draw entries (one per member per draw). The draws themselves are run in the next phase; entries start collecting now.
+// Prize-draw entries (one per member per draw), monthly and annual. Managers pick winners in Creator Studio → Club 35 → Prize draws.
 export function drawEntryStmts(env, memberId, source, at) {
   const t = at || nowIso();
   const month = londonDay(t).slice(0, 7), year = month.slice(0, 4);
   const out = [];
   for (const [id, kind, period] of [["monthly-" + month, "monthly", month], ["annual-" + year, "annual", year]]) {
     out.push(env.DB.prepare("INSERT OR IGNORE INTO draws (id, kind, period, status, created_at) VALUES (?1, ?2, ?3, 'open', ?4)").bind(id, kind, period, t));
-    out.push(env.DB.prepare("INSERT OR IGNORE INTO draw_entries (id, draw_id, member_id, source, created_at) VALUES (?1, ?2, ?3, ?4, ?5)").bind(uid("de"), id, memberId, source, t));
+    // Only while that draw is open: once a winner is picked, the draw is closed.
+    out.push(env.DB.prepare("INSERT OR IGNORE INTO draw_entries (id, draw_id, member_id, source, created_at) SELECT ?1, ?2, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM draws WHERE id = ?2 AND status = 'open')").bind(uid("de"), id, memberId, source, t));
   }
   return out;
 }

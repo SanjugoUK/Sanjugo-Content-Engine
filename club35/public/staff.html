@@ -98,6 +98,7 @@
   .tag.ok{ background:var(--ok-soft); color:var(--ok); }
   .tag.gold{ background:#F6EBD2; color:#7A5A12; }
   .tag.wait{ background:var(--amber-soft); color:var(--amber); }
+  .tag.bonus{ background:#FCE3E6; color:#A0213A; }
   .lbl{ display:block; font-size:14px; color:var(--mute); font-weight:600; margin:14px 0 6px; }
   .lbl:first-child{ margin-top:0; }
   .preview{ background:var(--night); color:#f4ede5; border-radius:16px; padding:14px 18px; margin-top:16px; }
@@ -156,10 +157,17 @@
   function renderSetup(problem){
     stopScan(); view = "setup";
     devEl.textContent = "";
-    app.innerHTML = "<h1>Set up this device</h1><p class='muted'>This page records Club 35 visits. It needs a set-up link from a manager.</p>" +
-      "<div class='box'><p><b>Manager:</b> open Creator Studio → Club 35 → Staff &amp; devices → Add device, then open the link it gives you on this phone or iPad.</p>" +
-      "<p class='small' style='margin:0'>Tip: add this page to the home screen afterwards, so staff open it with one tap.</p></div>" +
+    app.innerHTML = "<h1>Set up this device</h1><p class='muted'>This page records Club 35 visits. A manager sets it up once.</p>" +
+      "<div class='box'><label for='scode'><b>Type the 6-number set-up code</b></label>" +
+      "<input id='scode' inputmode='numeric' autocomplete='one-time-code' maxlength='7' placeholder='123 456' style='font-size:26px;letter-spacing:.2em;text-align:center;margin:8px 0'>" +
+      "<button class='btn wide' id='scodego'>Set up</button>" +
+      "<p class='small' style='margin:10px 0 0'>Manager: Creator Studio → Club 35 → Staff &amp; devices → Add device (or New set-up code) shows the code. Scanning its QR with this device's camera works too.</p>" +
+      "<p class='small' style='margin:6px 0 0'>Tip: add this page to the home screen afterwards, so staff open it with one tap.</p></div>" +
       (problem ? "<div class='err'>" + h(problem) + "</div>" : "");
+    var inp = document.getElementById("scode");
+    function go(){ var v = (inp.value || "").replace(/\D/g, ""); if (v.length === 6) setup(v); else inp.focus(); }
+    document.getElementById("scodego").onclick = go;
+    inp.onkeydown = function(e){ if (e.key === "Enter") go(); };
   }
   function setup(code){
     app.innerHTML = "<p class='muted'>Setting up…</p>";
@@ -184,12 +192,13 @@
     render();
   }
   function renderLock(){
-    app.innerHTML = "<div class='pinwrap'>" + (msg ? "<div class='ok' style='padding:12px;margin-bottom:12px;font-weight:600'>" + h(msg) + "</div>" : "") +
+    // Messages sit under the keypad in a fixed-height slot, so the keys never move while someone is typing.
+    app.innerHTML = "<div class='pinwrap'>" +
       "<h1>Staff PIN</h1><p class='muted'>Type your 4-digit PIN. It's on every Club 35 action.</p>" +
       "<div class='dots' id='dots'>" + [0,1,2,3].map(function(i){ return "<i class='" + (i < typed.length ? "on" : "") + "'></i>"; }).join("") + "</div>" +
       "<div class='pad'>" + ["1","2","3","4","5","6","7","8","9","","0","⌫"].map(function(k){
         return k === "" ? "<span></span>" : "<button type='button' class='" + (k === "⌫" ? "fn" : "") + "' data-k='" + k + "' aria-label='" + (k === "⌫" ? "Delete" : k) + "'>" + k + "</button>"; }).join("") + "</div>" +
-      (warn ? "<div class='err'>" + h(warn) + "</div>" : "") + "</div>";
+      "<div style='min-height:64px'>" + (warn ? "<div class='err'>" + h(warn) + "</div>" : msg ? "<div class='ok' style='padding:12px;margin-top:12px;font-weight:600'>" + h(msg) + "</div>" : "") + "</div></div>";
     msg = "";
     app.querySelectorAll("[data-k]").forEach(function(b){ b.addEventListener("click", function(){ key(b.dataset.k); }); });
   }
@@ -263,7 +272,7 @@
   }
   function open(id){
     app.innerHTML = "<p class='muted'>Opening…</p>";
-    api("member?id=" + encodeURIComponent(id)).then(function(d){ member = d.member; view = "member"; F = {bill: "", receipt: "", take: "none", amount: 0, booked: !!member.booking, ask: false}; warn = ""; render(); })
+    api("member?id=" + encodeURIComponent(id)).then(function(d){ member = d.member; view = "member"; F = {bill: "", receipt: "", take: (member.tier === "gold" && member.goldUsesLeft > 0) ? "gold10" : "none", amount: 0, booked: !!member.booking, ask: false}; warn = ""; render(); })
       .catch(function(e){ warn = e.message; view = "home"; render(); });
   }
 
@@ -333,15 +342,26 @@
     var minP = Math.round(rules.minBill * 100);
     if (F.take === "koban") {
       var a = F.amount;
+      if (!(m.maxOff > 0)) { q.note = "Nothing to take off today — see why above."; return q; }
       if (sub < minP) { q.note = u() + " can be used on bills of £" + rules.minBill + "+ of food and drink."; return q; }
       if (!a) { q.note = "Pick how much to take off."; return q; }
       if (a > sub || a > m.maxOff) { q.note = "That's more than they can use."; return q; }
       q.off = a; q.source = a <= m.welcomeAvail ? "welcome" : "earned";
     } else if (F.take === "gold10") {
-      if (!F.booked) { q.note = "Tick to confirm it was booked in advance."; return q; }
+      if (rules.goldNeedsBooking && !F.booked) { q.note = "Tick to confirm it was booked in advance."; return q; }
       q.off = Math.floor(sub * rules.goldPercent / 100);
     }
-    q.earn = Math.floor((sub - q.off) / 100 * m.rate + 1e-9);
+    q.base = Math.floor((sub - q.off) / 100 * m.rate + 1e-9);
+    // Bonus Koban campaign today (Settings → Bonus Koban): the biggest one for this bill, same as the server's bestBonus.
+    var best = null; q.noStack = null;
+    (m.bonuses || []).forEach(function(b){
+      if (sub < Math.round(b.minBill * 100)) return;
+      if (F.take === "koban" && !b.withKoban) { q.noStack = q.noStack || b; return; } // Letter 1: no Koban use on the same bill as another promotion
+      var extra = b.kind === "extra" ? b.value : Math.floor(q.base * (b.value - 1) + 1e-9);
+      if (b.cap > 0) extra = Math.min(extra, b.cap);
+      if (extra > 0 && (!best || extra > best.extra)) best = {b: b, extra: extra};
+    });
+    q.bonus = best; q.earn = q.base + (best ? best.extra : 0);
     q.flagged = sub > rules.flagOver * 100;
     q.ok = true;
     return q;
@@ -349,11 +369,12 @@
   function renderMember(){
     var m = member, gold = m.tier === "gold", closed = !rules.open;
     var tags = [];
-    if (gold) tags.push("<span class='tag gold'>Gold · 10% off " + m.goldUsesLeft + " left</span>");
+    if (gold) tags.push("<span class='tag gold'>Gold · " + rules.goldPercent + "% off · " + m.goldUsesLeft + " of " + rules.goldUses + " left · earns " + m.rate + "× " + h(u()) + "</span>");
     if (m.welcomeLeft > 0) tags.push(m.welcomeLocked ? "<span class='tag wait'>Welcome £" + Math.min(m.welcomeLeft / 100, rules.welcomeCap) + " · from next visit</span>" : "<span class='tag ok'>Welcome " + gbp(m.welcomeAvail) + " ready</span>");
     if (m.earnedAvail > 0) tags.push("<span class='tag ok'>Can use up to " + gbp(m.earnedAvail) + "</span>");
     // From OpenTable once it's connected (Club 35 → Settings → Connections); until then there's never a booking here.
     if (m.booking) tags.push("<span class='tag ok'>Booked on " + h(m.booking.system) + (m.booking.at ? " " + h(new Date(m.booking.at).toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit", timeZone: "Europe/London"})) : "") + (m.booking.party ? " · " + h(m.booking.party) : "") + "</span>");
+    (m.bonuses || []).forEach(function(b){ tags.push("<span class='tag bonus'>" + h(b.name) + ": " + h(b.label) + " today" + (b.minBill ? " on £" + b.minBill + "+" : "") + "</span>"); });
     if (m.visitsToday) tags.push("<span class='tag wait'>Already " + m.visitsToday + " visit" + (m.visitsToday > 1 ? "s" : "") + " today</span>");
     var q = quote(), minP = Math.round(rules.minBill * 100), sub = pence(F.bill);
     var chips = [];
@@ -374,11 +395,13 @@
         "<input id='rcpt' type='text' inputmode='numeric' autocomplete='off' autocapitalize='characters' placeholder='e.g. 10482' value='" + h(F.receipt) + "'>" +
         "<span class='lbl'>Take anything off?</span>" +
         "<div class='seg'><button data-take='none' aria-pressed='" + (F.take === "none") + "'>Nothing</button>" +
-        "<button data-take='koban' aria-pressed='" + (F.take === "koban") + "'" + (m.maxOff > 0 ? "" : " disabled") + ">" + h(u()) + "</button>" +
+        "<button data-take='koban' aria-pressed='" + (F.take === "koban") + "'>" + h(u()) + "</button>" +
         "<button data-take='gold10' aria-pressed='" + (F.take === "gold10") + "'" + (gold && m.goldUsesLeft > 0 ? "" : " disabled") + ">Gold 10%</button></div>" +
-        (F.take === "koban" ? "<div class='chips'>" + chips.map(function(a){ return "<button class='chip' data-amt='" + a + "' aria-pressed='" + (F.amount === a) + "'" + (sub >= minP && a <= sub ? "" : " disabled") + ">£" + (a / 100) + "</button>"; }).join("") + "</div>" +
+        (F.take === "koban" && !(m.maxOff > 0) ? "<div class='warn'>" + kobanWhyNot(m) + "</div>" : "") +
+        (F.take === "koban" && m.maxOff > 0 ? "<div class='chips'>" + chips.map(function(a){ return "<button class='chip' data-amt='" + a + "' aria-pressed='" + (F.amount === a) + "'" + (sub >= minP && a <= sub ? "" : " disabled") + ">£" + (a / 100) + "</button>"; }).join("") + "</div>" +
           "<p class='small' style='margin:8px 0 0'>" + (m.welcomeAvail ? "Up to " + gbp(m.welcomeAvail) + " comes from the welcome bonus. " : "") + "Bills from £" + rules.minBill + " · one redemption per visit · not with other offers.</p>" : "") +
-        (F.take === "gold10" ? "<label class='tick'><input type='checkbox' id='booked'" + (F.booked ? " checked" : "") + "> Booked in advance (Gold 10% only on booked visits)</label>" : "") +
+        (F.take === "gold10" ? "<p class='small' style='margin:8px 0 0'>Gold 10% is picked for Gold members — " + n(m.goldUsesLeft) + " of " + rules.goldUses + " left this Gold year" + (m.goldUsesLeft === 1 ? " (this is the last one)" : "") + ". Not using it today? Choose Nothing.</p>" +
+          (rules.goldNeedsBooking ? "<label class='tick'><input type='checkbox' id='booked'" + (F.booked ? " checked" : "") + "> Booked in advance (Gold 10% only on booked visits)</label>" : "") : "") +
         "<div class='preview' id='pv'>" + previewHtml(q, takeTill) + "</div>" +
         (F.ask ? "<div class='warn'>Check: receipt <b>" + h(F.receipt) + "</b>, " + gbp(q.sub) + " food and drink" + (q.off ? ", <b>" + gbp(q.off) + " off</b>" : "") + ", earns <b>" + n(q.earn) + " " + h(u()) + "</b>.</div>" +
             "<div class='row2' style='margin-top:10px'><button class='btn ghost' id='nogo'>Back</button><button class='btn orange' id='go'>Yes, record it</button></div>"
@@ -406,11 +429,21 @@
         .catch(function(e){ warn = e.message; renderMember(); });
     });
   }
+  // Why there's nothing to take off (so staff can tell the guest when they can).
+  function kobanWhyNot(m){
+    var stepP = Math.round(rules.step * 100), out = [];
+    if (m.welcomeLocked) out.push("Their " + gbp(Math.min(m.welcomeLeft, Math.round(rules.welcomeCap * 100))) + " welcome " + h(u()) + " can be used from their <b>next visit</b> (from tomorrow).");
+    if (m.earned > 0 && m.earned < stepP) out.push("They've earned " + n(m.earned) + " " + h(u()) + " (" + gbp(m.earned) + "). " + h(u()) + " come off in £" + rules.step + " steps, so from " + n(stepP) + ".");
+    if (!m.welcomeLeft && !m.earned) out.push("No " + h(u()) + " on their card yet — this visit earns some.");
+    return "<b>Nothing to take off today.</b> " + out.join(" ");
+  }
   function previewHtml(q, takeTill){
     if (!q.ok) return "<div class='r'><span>" + h(q.note) + "</span></div>";
     return (q.off ? "<div class='r'><span>Take off (till: " + h(takeTill) + ")</span><b>−" + gbp(q.off) + "</b></div>" : "") +
       "<div class='r'><span>Food and drink to pay</span><b>" + gbp(q.sub - q.off) + "</b></div>" +
       "<div class='r big'><span>Earns</span><b>+" + n(q.earn) + " " + h(u()) + "</b></div>" +
+      (q.bonus ? "<div class='r'><span>incl. " + h(q.bonus.b.name) + " bonus</span><b>+" + n(q.bonus.extra) + "</b></div>" : "") +
+      (!q.bonus && q.noStack ? "<div class='r'><span>No " + h(q.noStack.name) + " bonus when " + h(u()) + " come off (one offer per bill). Pick Nothing to give the bonus instead.</span></div>" : "") +
       (q.flagged ? "<div class='r'><span style='color:#ffb48f'>Over £" + rules.flagOver + " — it will be flagged for a manager to check.</span></div>" : "");
   }
   function record(){
@@ -423,7 +456,7 @@
   function renderDone(){
     var v = last.visit, m = last.member;
     app.innerHTML = bar() +
-      "<div class='ok'><b>+" + n(v.earned) + " " + h(u()) + "</b><div style='margin-top:6px;font-size:17px'>" + h(m.firstName) + " now has " + n(m.points) + " " + h(u()) + " (" + gbp(m.worth) + ")</div></div>" +
+      "<div class='ok'><b>+" + n(v.earned) + " " + h(u()) + "</b>" + (v.bonusPoints ? "<div style='margin-top:4px;font-size:16px'>incl. +" + n(v.bonusPoints) + " " + h(v.bonusName) + " bonus — tell them!</div>" : "") + "<div style='margin-top:6px;font-size:17px'>" + h(m.firstName) + " now has " + n(m.points) + " " + h(u()) + " (" + gbp(m.worth) + ")</div></div>" +
       (v.off ? "<div class='till'>On the till, press <b>" + (v.take === "gold10" ? "Club 35 Gold 10%" : "Club 35 Koban") + "</b> and take <b>" + gbp(v.off) + "</b> off.<br><span class='small'>Receipt " + h(v.receipt) + "</span></div>" : "<p class='muted' style='margin-top:12px'>Nothing to change on the till. Receipt " + h(v.receipt) + ".</p>") +
       (v.goldUp ? "<div class='ok' style='margin-top:12px;background:#F6EBD2;color:#7A5A12'><b style='font-size:22px'>They're Gold now</b>Tell them: 2 " + h(u()) + " per £1 and two 10% off visits this year.</div>" : "") +
       (v.flagged ? "<div class='warn'>Over £" + rules.flagOver + ": recorded and flagged for a manager to check.</div>" : "") +

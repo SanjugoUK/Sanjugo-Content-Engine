@@ -3,12 +3,13 @@
 //   Staff:    /staff       branch phone or iPad, staff PIN on every action        → /api/staff/*
 //   Managers: Creator Studio → Club 35, through the AdminApi service binding (not reachable from the internet).
 import { WorkerEntrypoint } from "cloudflare:workers";
-import { quoteVisit, goldCheck, normMobile, normEmail, parseBirthday, pence, londonDay } from "./rules.js";
+import { quoteVisit, goldCheck, normMobile, normEmail, parseBirthday, pence, londonDay, bonusesToday, bonusLabel } from "./rules.js";
 import {
   HttpError, json, ensureSchema, nowIso, uid, randToken, sha256hex, getRules, publicRules, branchByName, newCode, parseLookup,
   rateLimit, limitHit, auditStmt, ledgerStmt, drawEntryStmts, spend12, refreshGold, memberView, pinLookup, closeMember,
 } from "./db.js";
 import { adminRoute } from "./admin.js";
+import { recordVisit, undoVisit, cleanReceipt } from "./visit.js";
 import { hookIn, afterMemberChange, runOutbox, bookingToday } from "./connect.js";
 
 const CARD_COOKIE = "c35_card";
@@ -170,7 +171,7 @@ async function guestRoute(request, env, url) {
 async function deviceOf(request, env) {
   const t = request.headers.get("X-Device") || "";
   const d = t.length >= 30 ? await env.DB.prepare("SELECT * FROM devices WHERE token_hash = ?1").bind(await sha256hex(t)).first() : null;
-  if (!d || d.revoked) throw new HttpError(401, "This device isn't set up for Club 35 (or was switched off). Ask a manager for a new set-up link.", "device_off");
+  if (!d || d.revoked) throw new HttpError(401, "This device isn't set up for Club 35 (or was switched off). Type a new set-up code from a manager.", "device_off");
   return d;
 }
 async function staffOf(request, env, dev) {
@@ -189,12 +190,21 @@ async function staffRoute(request, env, url) {
   if (path === "setup" && POST) {
     const b = await body(request);
     await rateLimit(env, "setup:" + ip(request), 20, 3600);
-    const code = String(b.code || "");
-    const d = code.length >= 20 ? await env.DB.prepare("SELECT * FROM devices WHERE setup_hash = ?1 AND revoked = 0").bind(await sha256hex(code)).first() : null;
-    if (!d || !d.setup_until || new Date(d.setup_until) < new Date()) throw new HttpError(400, "This set-up link has expired or was already used. Ask a manager for a new one.");
+    const code = String(b.code || "").replace(/\s+/g, "");
+    let d = null;
+    if (/^\d{6}$/.test(code)) { // the short code typed on the device
+      await rateLimit(env, "setupcode", 60, 3600); // across everyone, so 6 numbers can't be guessed
+      const c = await env.DB.prepare("SELECT device_id FROM device_codes WHERE hash = ?1 AND until > ?2").bind(await sha256hex("dc:" + code), nowIso()).first();
+      d = c ? await env.DB.prepare("SELECT * FROM devices WHERE id = ?1 AND revoked = 0").bind(c.device_id).first() : null;
+      if (!d) throw new HttpError(400, "That set-up code isn't right or is over an hour old. Check it, or make a new one in Creator Studio.");
+    } else {
+      d = code.length >= 20 ? await env.DB.prepare("SELECT * FROM devices WHERE setup_hash = ?1 AND revoked = 0").bind(await sha256hex(code)).first() : null;
+      if (!d || !d.setup_until || new Date(d.setup_until) < new Date()) throw new HttpError(400, "This set-up link has expired or was already used. Ask a manager for a new one.");
+    }
     const token = randToken();
     await env.DB.batch([
       env.DB.prepare("UPDATE devices SET token_hash = ?2, setup_hash = NULL, setup_until = NULL, ready_at = ?3, last_used_at = ?3 WHERE id = ?1").bind(d.id, await sha256hex(token), nowIso()),
+      env.DB.prepare("DELETE FROM device_codes WHERE device_id = ?1").bind(d.id),
       auditStmt(env, { who: { kind: "device", id: d.id, name: d.name }, action: "device_ready", branch: d.branch }),
     ]);
     return json({ token, device: { name: d.name, branch: d.branch } });
@@ -234,75 +244,32 @@ async function staffRoute(request, env, url) {
     const m = await loadMember(url.searchParams.get("id"));
     const view = await memberView(env, m, rules, { staff: true });
     view.booking = await bookingToday(env, m.id, dev.branch); // from OpenTable once connected; null until then
+    // Bonus Koban campaigns that could apply to this guest here today; the staff page picks the biggest for the bill (same as quoteVisit).
+    view.bonuses = bonusesToday(rules, { branch: dev.branch, gold: view.tier === "gold" }).map((x) => ({ id: x.id, name: x.name, kind: x.kind, value: x.value, minBill: x.minBill, cap: x.cap, withKoban: x.withKoban, label: bonusLabel(x, rules.unit) }));
     return json({ member: view });
   }
 
   if (path === "visit" && POST) {
     if (!rules.open) throw new HttpError(403, "Club 35 is switched off in Settings.");
     const m = await loadMember(b.id);
-    const receipt = String(b.receipt || "").trim().toUpperCase().replace(/\s+/g, "");
-    if (!/^[A-Z0-9\-\/.#]{1,30}$/.test(receipt)) throw new HttpError(400, "Type the receipt number from the till.", "receipt");
+    const receipt = cleanReceipt(b.receipt);
     const subtotal = pence(b.subtotal);
     if (!(subtotal > 0)) throw new HttpError(400, "Type the food and drink total (no service charge).", "bill");
-    const used = await env.DB.prepare("SELECT v.created_at, v.staff_name, m.code FROM visits v LEFT JOIN members m ON m.id = v.member_id WHERE v.branch = ?1 AND v.receipt = ?2 AND v.undone_at IS NULL").bind(dev.branch, receipt).first();
-    if (used) throw new HttpError(409, `Receipt ${receipt} is already on Club 35 (${used.code ? used.code.slice(0, 1) + " " + used.code.slice(1) : "a member"}, ${timeOf(used.created_at)}${used.staff_name ? " by " + used.staff_name : ""}). One account per bill.`, "duplicate");
-    const q = quoteVisit(m, rules, { subtotal, take: b.take || "none", amount: Math.round(+b.amount || 0), booked: !!b.booked });
-    if (!q.ok) throw new HttpError(400, q.error, q.code);
-    const vid = uid("v"), at = nowIso();
-    const stmts = [
-      env.DB.prepare(`INSERT INTO visits (id, member_id, branch, receipt, subtotal_p, take, discount_p, koban_used, welcome_used, gold_use, booked, earn_base_p, rate, points_earned, flagged,
-          staff_id, staff_name, device_id, source, day, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, 'staff', ?19, ?20)`)
-        .bind(vid, m.id, dev.branch, receipt, q.subtotal, q.take, q.discount, q.kobanUsed, q.welcomeUsed, q.goldUse, b.booked && q.goldUse ? 1 : 0, q.earnBase, q.rate, q.pointsEarned, q.flagged ? 1 : 0,
-          st.id, st.name, dev.id, londonDay(at), at),
-      env.DB.prepare(`UPDATE members SET points = points - ?2 + ?3, welcome_left = welcome_left - ?4, gold_uses_left = gold_uses_left - ?5, last_visit_at = ?6,
-          last_earn_at = CASE WHEN ?3 > 0 THEN ?6 ELSE last_earn_at END WHERE id = ?1 AND status = 'active'`).bind(m.id, q.kobanUsed, q.pointsEarned, q.welcomeUsed, q.goldUse, at),
-    ];
-    if (q.kobanUsed) stmts.push(ledgerStmt(env, { member: m.id, kind: "use", points: -q.kobanUsed, welcome: -q.welcomeUsed, visit: vid, by: who, branch: dev.branch, at,
-      note: (q.source === "welcome" ? "Welcome " : "") + rules.unit + " used: £" + (q.kobanUsed / 100).toFixed(2) + " off" }));
-    if (q.pointsEarned) stmts.push(ledgerStmt(env, { member: m.id, kind: "earn", points: q.pointsEarned, visit: vid, by: who, branch: dev.branch, at, note: "Visit" }));
-    stmts.push(auditStmt(env, { who, action: "visit", member: m.id, visit: vid, branch: dev.branch, at,
-      detail: { receipt, subtotal: q.subtotal, take: q.take, off: q.discount, earned: q.pointsEarned, flagged: q.flagged, device: dev.name } }));
-    stmts.push(...drawEntryStmts(env, m.id, "visit", at));
-    try { await env.DB.batch(stmts); }
-    catch (e) {
-      if (/UNIQUE/i.test(String(e.message))) throw new HttpError(409, `Receipt ${receipt} is already on Club 35. One account per bill.`, "duplicate");
-      if (/CHECK/i.test(String(e.message))) throw new HttpError(409, "Their balance just changed — open their card again.", "stale");
-      throw e;
-    }
-    // Gold: reached £3,000 eligible spend in 12 months?
-    let after = await env.DB.prepare("SELECT * FROM members WHERE id = ?1").bind(m.id).first();
-    const g = goldCheck(after, await spend12(env, m.id), rules);
-    if (g.changed && g.upgraded) {
-      await env.DB.batch([
-        env.DB.prepare("UPDATE members SET tier = 'gold', gold_from = ?2, gold_until = ?3, gold_uses_left = ?4 WHERE id = ?1").bind(m.id, g.gold_from, g.gold_until, g.gold_uses_left),
-        env.DB.prepare("UPDATE visits SET upgraded = 1 WHERE id = ?1").bind(vid),
-        auditStmt(env, { who: { kind: "system", name: "Gold check" }, action: "gold_up", member: m.id, visit: vid, branch: dev.branch }),
-      ]);
-      after = await env.DB.prepare("SELECT * FROM members WHERE id = ?1").bind(m.id).first();
-    }
+    const r = await recordVisit(env, rules, { m, branch: dev.branch, receipt, subtotal, take: b.take || "none", amount: b.amount, booked: !!b.booked,
+      staff: { id: st.id, name: st.name }, device: { id: dev.id, name: dev.name }, who, source: "staff" });
+    const q = r.q;
     await afterMemberChange(env, m.id, "visit");
-    return json({ visit: { id: vid, receipt, subtotal: q.subtotal, take: q.take, off: q.discount, source: q.source, earned: q.pointsEarned, flagged: q.flagged, toPay: q.toPay, goldUp: !!(g.changed && g.upgraded) },
-      member: await memberView(env, after, rules, { staff: true, history: false }) });
+    return json({ visit: { id: r.vid, receipt, subtotal: q.subtotal, take: q.take, off: q.discount, source: q.source, earned: q.pointsEarned, bonusPoints: q.bonusPoints, bonusName: q.bonusName,
+      flagged: q.flagged, toPay: q.toPay, goldUp: r.goldUp },
+      member: await memberView(env, r.after, rules, { staff: true, history: false }) });
   }
 
   if (path === "undo" && POST) {
     const v = await env.DB.prepare("SELECT * FROM visits WHERE id = ?1").bind(String(b.visit || "")).first();
     if (!v || v.undone_at) throw new HttpError(404, "Nothing to undo.");
     if (v.branch !== dev.branch) throw new HttpError(403, "Undo it on a device at " + v.branch + ", or ask a manager.");
-    if (Date.now() - Date.parse(v.created_at) > rules.undoMinutes * 60000) throw new HttpError(403, `Undo only works for ${rules.undoMinutes} minutes. A manager can fix it in Creator Studio.`);
-    const at = nowIso(), back = v.koban_used - v.points_earned;
-    try {
-      await env.DB.batch([
-        env.DB.prepare("UPDATE visits SET undone_at = ?2, undone_by = ?3 WHERE id = ?1 AND undone_at IS NULL").bind(v.id, at, st.name),
-        env.DB.prepare(`UPDATE members SET points = points + ?2, welcome_left = welcome_left + ?3, gold_uses_left = gold_uses_left + ?4 WHERE id = ?1`).bind(v.member_id, back, v.welcome_used, v.gold_use),
-        ...(v.upgraded ? [env.DB.prepare("UPDATE members SET tier = 'member', gold_from = NULL, gold_until = NULL, gold_uses_left = 0 WHERE id = ?1").bind(v.member_id)] : []),
-        ...(back ? [ledgerStmt(env, { member: v.member_id, kind: "undo", points: back, welcome: v.welcome_used, visit: v.id, by: who, branch: v.branch, at, note: "Undone: receipt " + v.receipt })] : []),
-        auditStmt(env, { who, action: "undo", member: v.member_id, visit: v.id, branch: v.branch, at, detail: { receipt: v.receipt } }),
-      ]);
-    } catch (e) {
-      if (/CHECK/i.test(String(e.message))) throw new HttpError(409, "Can't undo — they've already used those " + rules.unit + ". A manager can fix it in Creator Studio.");
-      throw e;
-    }
+    if (Date.now() - Date.parse(v.created_at) > rules.undoMinutes * 60000) throw new HttpError(403, `Undo only works for ${rules.undoMinutes} minutes. A manager can undo it in Creator Studio (Club 35 → the member → Visits).`);
+    await undoVisit(env, rules, v, who);
     await afterMemberChange(env, v.member_id, "undo");
     return json({ ok: true, today: await deviceToday(env, dev, rules) });
   }

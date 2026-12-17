@@ -1,6 +1,6 @@
 # Trial guide: Creator Studio changes, 17 Dec 2026
 
-Everything below is built and tested on this Mac. **Nothing is live yet.** It goes live only when you say "publish".
+Sections 1–4 went live on 17 Dec (Creator Studio 5159c70, Club 35 8cd8d0cd). **Section 5 (Club 35 fixes from your trial) is built and tested on this Mac, not live yet.** It goes live only when you say "publish".
 
 You can try it now in the local copy (the browser pane, `http://localhost:8788`). The Insights charts there use a copy of the real live numbers.
 
@@ -16,7 +16,7 @@ You can try it now in the local copy (the browser pane, `http://localhost:8788`)
 | **Guests** | Engagement, Campaigns, Club 35 (Google Reviews for the reviews-only role) |
 | (bottom) | Settings, with tabs **You · Team · Content · Connections** |
 
-- "Loyalty v1" is off the menu. A link to it is at the bottom of **Club 35 → Settings**, until Club 35 launches.
+- Loyalty v1 is gone completely (see section 5).
 - The campaign name list moved from Settings to **Campaigns → Campaign list**.
 
 **Try:**
@@ -120,6 +120,103 @@ This is **not connected**. It's built so that connecting OpenTable later means a
 1. Club 35 → **Connections**. It should say "Ready to plug in", with the 4 steps.
 2. Type a test ID in a branch box, then Save and clear it again.
 
+## 5. Club 35 fixes from your trial (built 17 Dec, not live yet)
+
+**Staff page: taking Koban off**
+- The **Koban** button can always be tapped now. When nothing can come off, it says why, in words staff can repeat to the guest:
+  - "Their £5.00 welcome Koban can be used from their next visit (from tomorrow)." (welcome is locked on the joining day; that's the agreed rule)
+  - "They've earned 40 Koban (£0.40). Koban come off in £1 steps, so from 100."
+- To test Koban on the same day someone joins: Settings → switch on **Welcome usable on the joining day**, then switch it off again afterwards.
+
+**Gold members: Gold 10% picked automatically**
+- Scan a Gold member → **Gold 10%** is already selected (if they have uses left). The tag shows "Gold · 10% off · 2 of 2 left · earns 2× Koban".
+- Gold = **10% off food and drink, 2 times per Gold year**, and **2 Koban per £1** (Letter 1).
+- Letter 1 says Gold 10% is for **booked visits**, so staff still tick "Booked in advance" (OpenTable will tick it by itself later). New switch in Settings: **Gold 10% only on booked visits**. Switch it off and Gold 10% works on any visit with no tick.
+- Not using it today? Staff tap **Nothing**.
+
+**Staff PINs: you choose them**
+- Add staff: type the name, branch and **a 4-number PIN** (or tap "Make one for me").
+- Easy PINs (1234, 0000, 1111…) are refused, and so is a PIN someone else already has.
+- **Change PIN** on any person: type the new one.
+- The bug where a new person "went away": the PIN card appeared at the top of the page while the new person was added at the bottom of the list. Now the new person goes to the **top**, marked **New**, with their PIN shown right where you typed it.
+
+**Staff devices: a 6-number code instead of only a link**
+- Add device → it shows a big code like **975 108**.
+- On the iPad or phone: open the staff page (`…/staff`), type the code, done. It works once, for 1 hour.
+- The QR is still there too (works for 7 days).
+- The PIN keypad no longer jumps when a message appears, so taps land on the right number.
+
+**Overview (was "Today")**
+- Choose **Today · 7 days · 30 days · 90 days · 12 months · All time**. It remembers your choice.
+- Numbers for that period, with ▲▼ against the period before: new members, visits (and how many came back 2+ times), food & drink, Koban given, Koban used, Gold 10% uses, flagged bills.
+- Right now: members, Gold members, what's still on cards, offers opt-in, staff, devices ready.
+- Chart by hour (today), by day, week or month: visits, new members, food & drink, Koban given vs used, Gold 10% uses.
+- Tables by **branch** and by **staff member** (visits, sales, Koban bills, Gold 10%, how much was taken off, flagged bills).
+- What came off the bills (Nothing / Koban / Gold 10%), where new members joined (which QR or link), and who's **closest to Gold**.
+- **Live activity** on the right: every join, visit, undo and change as it happens, updating every 15 seconds. New lines light up green. Click a line to open that member.
+- Tabs are now: Overview, Members, Join QR codes, Staff & devices, Settings, Connections, **Log (last)**.
+
+**Loyalty v1 removed**
+- Gone from Creator Studio: the old Loyalty page, its checklist on Home (e.g. "Ask SevenRooms how visit-based perks work…"), its link in Club 35 → Settings, and the loyalty hint in Create.
+- The old `/club`, `/join` and `/staff` addresses on Creator Studio now send people to the Club 35 app, so old QR codes still land somewhere useful.
+- Its data is deleted at publish time (1 test member, 3 history lines, 1 device, the old plan, 16 checklist tasks, the "Sanjugo · Club 35" v1 campaign and its £3 December reward cost line). A private backup was saved first: `backups/loyalty-v1-2026-12-17.json` (outside the code folder, never uploaded).
+
+**Bonus Koban for campaigns (new: Club 35 → Settings, at the top)**
+- Add a bonus for any campaign, e.g. **Valentine's Day: double Koban on Sun 14 Feb 2027**. There's a "Quick start" button for exactly that.
+- What they get: **Double**, **Triple**, any other × (e.g. 1.5×), or **extra Koban** per visit (e.g. +200).
+- When: first and last day (same day = one day only), and optionally only some days of the week (e.g. "Quiet nights: Mon & Tue double for 4 weeks").
+- Where and who: all branches or some; everyone, Members only, or Gold only. Optional smallest bill (e.g. £50+) and most bonus Koban per visit.
+- Double means double what they'd normally earn: a £60 bill earns 120 instead of 60; Gold earns 240 instead of 120. It counts only what they pay (after Koban or Gold 10% comes off), like normal earning.
+- If two bonuses fall on the same visit, the guest gets the bigger one, not both.
+- **One offer per bill (Letter 1 "no stacking"):** by default a bonus is NOT given on a bill where Koban come off. The staff page says so ("No Valentine's Day bonus when Koban come off… pick Nothing to give the bonus instead"). Each bonus has a switch "Also on bills where Koban come off" for when Yan agrees.
+- The form shows a worked example before you save, and warns if it overlaps another bonus.
+- Each bonus shows Live now / Coming up / Finished, and "So far: N visits · +X bonus Koban (£X)". Edit, Switch off or Delete any time.
+- **Staff do nothing different.** The staff page shows a tag ("Valentine's Day: Double Koban today"), adds it to "Earns", and after Confirm says "incl. +60 Valentine's Day bonus — tell them!"
+- **Guests** see it on their card before and during ("Double Koban · Valentine's Day · Sun 14 Feb"), unless you untick "Show it on guests' cards". Their history shows a separate "Valentine's Day bonus" line.
+- **Overview** shows a "Bonus live today" banner, "… from bonuses" under Koban given, and a Bonus campaigns table (visits, guests, food & drink, bonus Koban) for the period.
+- Wording: say "Double Koban", never "discount" or "deal".
+- Tested on this Mac: a one-day ×2 bonus at Angel, then a £60 visit gave 120 Koban (60 + 60 bonus) on the staff page and in the database; the Valentine's bonus showed as "Coming up" and on a test guest's card; saving the other settings left the bonuses alone; rules tests 21/21 (5 new bonus tests). Test data deleted afterwards.
+
+**Wallet:** not touched, as you asked.
+
+### Checked against Yan's approved Letters 1–3 (17 Dec)
+
+**Added, because the letters ask for them:**
+- **Prize draws tab** (Letter 1 part 4, T&Cs §4). Monthly draw (up to £200) and Trip to Japan (up to £2,500).
+  - Members go in by themselves when they join and visit, one entry per member per draw.
+  - "Add free entry" is the no-purchase route (from the form or club35@sanjugo.co.uk). One per person per draw; members can't add a second one.
+  - "Pick a winner at random" makes a fair pick and records how many entries there were. Picking closes that draw to new entries.
+  - Shows the winner's mobile and email with a "contact by" date (7 days). "Redraw" opens 14 days after the draw, needs a reason, and never picks the same person.
+  - "Export entries (CSV)".
+- **Gold 10% tab** (Letter 1 part 4, the "Gold 10% tracker").
+  - Each Gold member's counter (2 → 1 → 0) and Gold-until date.
+  - Their 12-month spend, and whether they'll stay Gold at the re-check.
+  - Every 10% use (bill, receipt, staff, booked), plus who is closest to Gold.
+- **Log: search by Staff PIN** (Letter 2: "searchable by Staff PIN and receipt number"). Type a PIN from the paper log to see who it is and everything logged against them.
+- **Add visit from paper log** (Letter 2: paper backup log by each till).
+  - On a member's profile, copy one line from the paper: day, branch, receipt, food & drink total, what came off, Staff PIN.
+  - "Check" shows what it earns before you add it. The same rules apply (receipt once only, £35 minimum, caps), and it can go back 31 days.
+- **Managers can undo a visit** after the staff page's 15 minutes (member profile → Visits → Undo). Koban, the welcome bonus and Gold uses go back, and its draw entry comes out if that draw is still open.
+
+**Still different from the letters, as you decided (one switch each in Settings):**
+- Welcome Koban from the **next** visit. Letter 1 says the joining visit too if £35+, so its "£40 sign-up bill" example works only with the switch on.
+- One combined "18 or over + T&Cs" tick. Letter 1 §6D asks for a separate 18+ confirmation.
+
+**Bonus Koban vs Letter 1:**
+- Letter 1 §2 lists "Valentine's and Mother's Day promo engines" under **Do NOT build in Phase 1**.
+- It's built, but does nothing until a manager adds a bonus. Ask Yan before using it for 14 Feb, and ask whether a bonus may go on bills where Koban come off.
+- The T&Cs would also need a line about bonus promotions (phase 2 legal text).
+
+**Not built yet: next phase, or waiting on Yan:**
+- **Birthday treat and Gold mid-year gift vouchers.** These need Yan's £ values. The first birthday vouchers are due 1 Feb at the earliest, and the first mid-year gift about 6 months after someone reaches Gold.
+- **Koban expiry (12 months) and account deletion (24 months).** These run as nightly jobs. Nothing can expire before Jan 2028.
+- **Website, legal and connection work (phase 2, as you said):**
+  - the online free-entry form, and final /terms and /privacy text
+  - club35.sanjugo.co.uk and the final printed QR codes
+  - login codes by text or email, and the Wallet passes
+
+**Tested on this Mac (with made-up members, deleted afterwards):** Overview at 30 days and Today; easy PIN refused; someone else's PIN refused; new staff shown at the top with PIN; device set up by typing the code; staff signed in with the chosen PIN; Gold member → Gold 10% picked, £120 → −£12.00, earns 216 Koban; joined-today member → Koban explains the welcome lock; 40-Koban member → explains the £1 steps; old v1 addresses redirect; rules tests 16/16.
+
 ---
 
 ## What wasn't touched
@@ -133,14 +230,12 @@ Keywords, Links and ManyChat; DMs; Campaigns (apart from the campaign name list 
 
 That is still small next to the monthly allowance.
 
-## Publishing: two steps, in this order
+## Publishing section 5: three steps, in this order
 
-1. **Club 35 app** (`wrangler deploy` in `club35/`). This adds the Connections layer and the booking badge. New empty tables (`bookings`, `outbox`) are created by themselves; no member data changes.
-2. **Creator Studio** (git push → auto-deploys in about 1 minute). This adds the sidebar, Insights charts, comment filters and the Connections tab.
+1. **Club 35 app** (`wrangler deploy` in `club35/`): staff page fixes, chosen PINs, set-up codes, Overview and live activity, bonus Koban, prize draws, Gold 10% tracker, paper-log visits. One new empty table (`device_codes`) and two new columns on visits (`bonus_id`, `bonus_points`) are added by themselves; no member data changes.
+2. **Creator Studio** (git push → auto-deploys in about 1 minute): new Overview, Staff & devices screen, Log last, Loyalty v1 removed, old addresses redirect.
+3. **Delete the Loyalty v1 data** from the Creator Studio database (after step 2 is live, so the old code can't recreate the tables).
 
-After publishing, on live:
-
-1. Insights → Google Maps → **Load older history**.
-2. Competitors → **Check now**.
+(Sections 1–4 were published the same way on 17 Dec; afterwards Google Maps history was loaded and competitors were checked.)
 
 Rollback: the previous versions are kept (`git revert`, and Cloudflare keeps the last Club 35 version).

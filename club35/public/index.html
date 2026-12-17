@@ -317,6 +317,7 @@
 .badge{display:inline-flex;align-items:center;border-radius:999px;padding:6px 12px;font-size:13px;border:1px solid var(--line);background:var(--surface);color:var(--muted)}
 .badge.ok{border-color:rgba(111,191,138,.45);color:var(--good)}
 .badge.gold{border-color:rgba(211,172,98,.6);color:var(--gold)}
+.badge.bonus{border-color:rgba(226,92,110,.55);color:#F0A2AE}
 </style>
 </head>
 <body>
@@ -1128,6 +1129,7 @@
   }
 
   /* My Card */
+  function londonToday(){ return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()); }
   function when(iso, long){ return new Date(iso).toLocaleDateString("en-GB", long ? { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/London" } : { day: "numeric", month: "short", timeZone: "Europe/London" }); }
   function renderCard(){
     var c = S.card, u = U(), p = S.rules || {}; if (!c) return;
@@ -1149,12 +1151,21 @@
       : "<span class='badge ok'>Welcome " + gbp(c.welcomeAvail) + " ready to use</span>");
     if (c.earnedAvail > 0) b.push("<span class='badge ok'>Up to " + gbp(c.earnedAvail) + " off a £" + (p.minBill || 35) + "+ bill</span>");
     if (gold) b.push("<span class='badge gold'>Gold 10% off · " + c.goldUsesLeft + " of " + (p.goldUses || 2) + " left</span>");
+    // Bonus Koban campaigns (Creator Studio → Club 35 → Settings), running now or coming up, for this guest's tier.
+    var today = londonToday(), DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    var dayText = function(d){ return new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }); };
+    (p.bonuses || []).filter(function(x){ return x.show && (x.who === "all" || (x.who === "gold") === gold); }).slice(0, 3).forEach(function(x){
+      var w = x.from === x.to ? (x.from === today ? "today" : dayText(x.from)) : x.from <= today ? "until " + dayText(x.to) : dayText(x.from) + " – " + dayText(x.to);
+      if (x.days && x.days.length) w += " (" + x.days.map(function(d){ return DOW[d]; }).join(", ") + ")";
+      b.push("<span class='badge bonus'>" + esc(x.label) + " · " + esc(x.name) + " · " + esc(w) + (x.minBill ? " on £" + x.minBill + "+" : "") + (x.branches && x.branches.length ? " at " + esc(x.branches.join(", ")) : "") + "</span>");
+    });
     $("d-badges").innerHTML = b.join("");
     $("c-unit").textContent = u;
     drawQR();
     $("ledger").innerHTML = (c.history || []).map(function(h){
       var t = "", s = "";
       if (h.kind === "welcome") { t = "Welcome bonus"; s = c.welcomeLocked ? "Ready from your next visit" : "Joined" + (h.branch ? " at " + h.branch : ""); }
+      else if (h.kind === "earn" && /^Bonus: /.test(h.note || "")) { t = h.note.slice(7) + " bonus"; s = "Bonus " + u; }
       else if (h.kind === "earn") { t = h.branch ? "Visit at " + h.branch : "Visit"; s = h.bill != null ? gbp(h.bill) + " food and drink" : ""; }
       else if (h.kind === "use") { t = gbp(-h.points) + " off your bill"; s = h.branch ? "At " + h.branch : ""; }
       else if (h.kind === "adjust") { t = "Changed by the team"; s = h.note || ""; }

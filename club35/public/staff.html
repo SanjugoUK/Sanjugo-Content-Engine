@@ -263,7 +263,7 @@
   }
   function open(id){
     app.innerHTML = "<p class='muted'>Opening…</p>";
-    api("member?id=" + encodeURIComponent(id)).then(function(d){ member = d.member; view = "member"; F = {bill: "", receipt: "", take: "none", amount: 0, booked: false, ask: false}; warn = ""; render(); })
+    api("member?id=" + encodeURIComponent(id)).then(function(d){ member = d.member; view = "member"; F = {bill: "", receipt: "", take: "none", amount: 0, booked: !!member.booking, ask: false}; warn = ""; render(); })
       .catch(function(e){ warn = e.message; view = "home"; render(); });
   }
 
@@ -352,6 +352,8 @@
     if (gold) tags.push("<span class='tag gold'>Gold · 10% off " + m.goldUsesLeft + " left</span>");
     if (m.welcomeLeft > 0) tags.push(m.welcomeLocked ? "<span class='tag wait'>Welcome £" + Math.min(m.welcomeLeft / 100, rules.welcomeCap) + " · from next visit</span>" : "<span class='tag ok'>Welcome " + gbp(m.welcomeAvail) + " ready</span>");
     if (m.earnedAvail > 0) tags.push("<span class='tag ok'>Can use up to " + gbp(m.earnedAvail) + "</span>");
+    // From OpenTable once it's connected (Club 35 → Settings → Connections); until then there's never a booking here.
+    if (m.booking) tags.push("<span class='tag ok'>Booked on " + h(m.booking.system) + (m.booking.at ? " " + h(new Date(m.booking.at).toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit", timeZone: "Europe/London"})) : "") + (m.booking.party ? " · " + h(m.booking.party) : "") + "</span>");
     if (m.visitsToday) tags.push("<span class='tag wait'>Already " + m.visitsToday + " visit" + (m.visitsToday > 1 ? "s" : "") + " today</span>");
     var q = quote(), minP = Math.round(rules.minBill * 100), sub = pence(F.bill);
     var chips = [];
@@ -391,7 +393,7 @@
         app.querySelectorAll("[data-amt]").forEach(function(c){ var a2 = +c.dataset.amt, s2 = pence(F.bill); c.disabled = !(s2 >= minP && a2 <= s2); }); };
       bill.addEventListener("input", upd); rc.addEventListener("input", upd);
       bill.addEventListener("change", function(){ if (F.take === "koban") renderMember(); });
-      app.querySelectorAll("[data-take]").forEach(function(b){ b.addEventListener("click", function(){ F.take = b.dataset.take; F.amount = 0; F.booked = false; F.ask = false; renderMember(); }); });
+      app.querySelectorAll("[data-take]").forEach(function(b){ b.addEventListener("click", function(){ F.take = b.dataset.take; F.amount = 0; F.booked = !!member.booking; F.ask = false; renderMember(); }); });
       app.querySelectorAll("[data-amt]").forEach(function(b){ b.addEventListener("click", function(){ F.amount = +b.dataset.amt; F.ask = false; renderMember(); }); });
       var bk = $("booked"); if (bk) bk.addEventListener("change", function(){ F.booked = bk.checked; F.ask = false; renderMember(); });
       var ask = $("ask"); if (ask) ask.addEventListener("click", function(){ F.ask = true; renderMember(); });

@@ -5,12 +5,21 @@ import { normRules, DEFAULT_RULES, normMobile, normEmail, parseBirthday, showMob
 import {
   HttpError, nowIso, uid, randToken, sha256hex, getRules, publicRules, branchByName, auditStmt, ledgerStmt, memberView, refreshGold, pinLookup, spend12, closeMember,
 } from "./db.js";
+import { afterMemberChange, connectStatus, saveConnect, runOutbox } from "./connect.js";
 
 const WEAK_PINS = new Set(["0000", "1111", "2222", "3333", "4444", "5555", "6666", "7777", "8888", "9999", "1234", "4321", "1212", "2580", "0852"]);
 const fullName = (m) => [m.first_name, m.last_name].filter(Boolean).join(" ");
 const base = (env) => String(env.PUBLIC_URL || "").replace(/\/+$/, "");
 
+// Member-changing actions: afterMemberChange queues a send to connected systems (OpenTable later). Nothing while unconnected.
+const MEMBER_CHANGES = new Set(["member/adjust", "member/update", "member/suspend", "member/restore", "member/close", "member/gold"]);
 export async function adminRoute(env, path, opts) {
+  const out = await adminRouteInner(env, path, opts);
+  if (MEMBER_CHANGES.has(path) && (opts.method || "GET") === "POST" && opts.body && opts.body.id) await afterMemberChange(env, String(opts.body.id), path.slice(7));
+  return out;
+}
+
+async function adminRouteInner(env, path, opts) {
   const POST = (opts.method || "GET") === "POST";
   const q = opts.query || {};
   const b = opts.body || {};
@@ -92,13 +101,15 @@ export async function adminRoute(env, path, opts) {
     const { results: ledger } = await DB.prepare("SELECT * FROM ledger WHERE member_id = ?1 ORDER BY created_at DESC LIMIT 80").bind(m.id).all();
     const { results: audit } = await DB.prepare("SELECT * FROM audit WHERE member_id = ?1 ORDER BY at DESC LIMIT 80").bind(m.id).all();
     const { results: draws } = await DB.prepare("SELECT draw_id, source, created_at FROM draw_entries WHERE member_id = ?1 ORDER BY created_at DESC").bind(m.id).all();
+    const { results: links } = await DB.prepare("SELECT system, place, ext_id, created_at FROM links WHERE member_id = ?1").bind(m.id).all();
+    const { results: bookings } = await DB.prepare("SELECT system, branch, at, party, status FROM bookings WHERE member_id = ?1 ORDER BY at DESC LIMIT 20").bind(m.id).all();
     return {
       member: Object.assign(view, { email: m.email || "", mobile: showMobile(m.mobile), source: m.source, termsVersion: m.terms_version, termsAt: m.terms_at,
         goldFrom: m.gold_from, goldUntilRaw: m.gold_until, tierRaw: m.tier, lastLogin: m.last_login_at, note: m.note || "" }),
       visits: (visits || []).map((v) => ({ id: v.id, at: v.created_at, branch: v.branch, receipt: v.receipt, subtotal: v.subtotal_p, take: v.take, off: v.discount_p, earned: v.points_earned,
         staff: v.staff_name, flagged: !!v.flagged, undone: !!v.undone_at, undoneBy: v.undone_by })),
       ledger: (ledger || []).map((l) => ({ at: l.created_at, kind: l.kind, points: l.points, welcome: l.welcome, by: l.by_name, byKind: l.by_kind, note: l.note, branch: l.branch })),
-      audit: (audit || []).map(rowAudit), draws: draws || [],
+      audit: (audit || []).map(rowAudit), draws: draws || [], links: links || [], bookings: bookings || [],
     };
   }
 
@@ -193,6 +204,11 @@ export async function adminRoute(env, path, opts) {
     await DB.batch([DB.prepare("UPDATE members SET card_hash = ?2 WHERE id = ?1").bind(m.id, await sha256hex(token)), auditStmt(env, { who, action: "card_reopened", member: m.id })]);
     return { url: base(env) + "/#card=" + token };
   }
+
+  /* ---------- Connections (OpenTable later) — see src/connect.js ---------- */
+  if (path === "connect" && !POST) return { connections: await connectStatus(env, rules) };
+  if (path === "connect/save" && POST) { needAdmin(); return { connections: await saveConnect(env, String(b.id || ""), b, who, rules) }; }
+  if (path === "connect/run" && POST) { needAdmin(); return { result: await runOutbox(env), connections: await connectStatus(env, rules) }; }
 
   /* ---------- Log ---------- */
   if (path === "log" && !POST) {

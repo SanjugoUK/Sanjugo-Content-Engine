@@ -1,0 +1,79 @@
+# Club 35 — team demo guide (17 Dec 2026)
+
+**Test link (guests and staff):** https://sanjugo-club35.rapid-dust-8baf.workers.dev
+**Managers:** Creator Studio → **Club 35** in the left menu
+
+The test link shows an orange "Team preview" band. Nothing here is real money, and nothing is connected to the till.
+
+## Before the meeting (about 10 minutes)
+
+1. In Creator Studio, go to **Club 35 → Staff & devices**.
+2. **Add staff:** one person per branch (for example "Demo Shoreditch", "Demo Angel" and "Demo Victoria").
+   - Each PIN shows only once, so write it down.
+3. **Add device:** for example "Demo iPad · Angel".
+   - Open the set-up QR **on the phone or iPad you'll use as the staff device**: scan it with the camera.
+   - Then add the page to the home screen.
+4. **Join QR codes:** keep this tab open on a laptop or screen so people can scan to join.
+
+## Demo script (about 10 minutes)
+
+**1. A guest joins (on their own phone)**
+- Scan the Angel join QR. The form opens with Angel already picked.
+- Fill in name, mobile and email, tick the box, then Join.
+- The card shows **500 Koban** and "Welcome £5 · ready from your next visit".
+- Show **Add to Apple Wallet** and **Save card image**.
+
+**2. Staff record a visit (staff device)**
+- Type the PIN.
+- Scan the guest's QR, or type their code (A 1234) or the last 4 digits of their mobile.
+- Enter food & drink **£40** and receipt **1001**, then choose Take off: Nothing → Confirm → **+40 Koban**.
+- Point out "Next guest", which locks the page so the next person types their own PIN.
+
+**3. Show the safety checks**
+- Record receipt **1001** again. It's blocked with the message "already on Club 35 … by Demo Angel".
+- Try Koban on a **£30** bill. It's blocked because the minimum is £35.
+- Record **£620**. It's accepted, then shows as a **flagged bill** in Creator Studio → Today.
+- Press **Undo** on the last visit. It's allowed for 15 minutes.
+
+**4. Using Koban**
+- On the joining day, the welcome £5 is locked (the agreed rule).
+- To show it straight away: Creator Studio → **Club 35 → Settings** → switch on "Welcome usable on the joining day" → Save.
+  - Then record a **£40** bill with Koban **£5**. It takes £5 off and earns 35 Koban.
+  - The staff screen says which **Club 35** till button to press.
+- **Switch the setting off again afterwards.**
+
+**5. Gold**
+- Creator Studio → **Members** → open the guest → **Make Gold** (reason: "Team demo").
+- On the staff device, record **£200** with **Gold 10%** and tick "booked in advance".
+  - It takes **£20** off and earns **360** Koban (2 per £1).
+  - Gold 10% uses go from 2 to 1.
+- The guest's card turns gold and shows "Gold 10% off · 1 of 2 left".
+
+**6. Manager view (Creator Studio)**
+- **Today:** numbers per branch, Koban given and used, still on cards, flagged bills.
+- **Members:** search, profile, visits, Koban history and log.
+  - Adjust Koban, Suspend, Delete.
+  - "Open card on a phone" is for guests who change phone.
+- **Log:** every action with who did it (staff PIN, manager or guest), as a CSV.
+- **Settings:** every number from Letter 1 (an amber note shows if you change one from Letter 1).
+
+## After the demo
+
+- Delete the demo members (Members → open → Delete), or keep them for more tests.
+- Switch off demo staff and devices if they won't be used again.
+
+## Not in this prototype yet
+
+- Prize draws and the free-entry form
+- Birthday and Gold mid-year vouchers
+- Automatic expiry (12 months) and deletion (24 months)
+- A real Apple/Google Wallet pass that updates itself
+- The club35.sanjugo.co.uk address
+  - Don't print table QR codes until this is set up, because the test link will change.
+
+## Questions for Yan
+
+1. Welcome £5 from the **next** visit (Letter 1 says the same visit if £35+). Which one should we use?
+2. Is one combined tick ("18 or over + agree to T&Cs and Privacy") OK?
+3. Can a receipt number repeat at the same branch (per till, or does it reset daily)?
+4. What are the £ values of the birthday voucher and the Gold mid-year gift?

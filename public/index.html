@@ -696,15 +696,16 @@ function BarChart({data, colorKey="color", height=200, valueFmt=fmtNum, unit=""}
   );
 }
 
-function LineChart({series, height=220, xLabels, valueFmt=fmtNum}){
+function LineChart({series, height=220, xLabels, valueFmt=fmtNum, fit=false}){
   const svgRef = useRef(null);
   const [hoverIdx, setHoverIdx] = useState(null);
-  const W = 640, H = height, padL=36, padR=12, padT=14, padB=26;
+  const W = 640, H = height, padL=fit ? 48 : 36, padR=12, padT=14, padB=26;
   const allVals = series.flatMap(s=>s.points);
-  const max = Math.max(...allVals)*1.12 || 1;
-  const min = Math.min(0, Math.min(...allVals));
+  let max = Math.max(...allVals)*1.12 || 1;
+  let min = Math.min(0, Math.min(...allVals));
+  if(fit){ const lo = Math.min(...allVals), hi = Math.max(...allVals), pad = (hi-lo)*0.12 || Math.abs(hi)*0.02 || 1; min = lo-pad; max = hi+pad; }
   const n = series[0].points.length;
-  const x = i => padL + (i/(n-1))*(W-padL-padR);
+  const x = i => n<2 ? (padL+W-padR)/2 : padL + (i/(n-1))*(W-padL-padR);
   const y = v => padT + (1-( (v-min)/(max-min || 1) ))*(H-padT-padB);
   const ticks = 4;
   function handleMove(e){
@@ -1119,7 +1120,8 @@ function baseReducer(state, action){
     case "SET_ME": return {...state, me: action.me, lock: action.lock || null, ...(action.me && action.me.member ? {currentUserId: action.me.member.id} : {})};
     case "SET_BRAND": return {...state, currentBrandId: action.id};
     case "SET_ROUTE": return {...state, route: action.route, createPrefill: action.createPrefill || null, libraryQuery: action.libraryQuery || "", driveReturn: action.driveReturn || state.driveReturn || null,
-      queueTab: action.queueTab || null, calendarPreset: action.calendarPreset || null, workspaceProject: action.workspaceProject || null, engagementTab: action.engagementTab || null};
+      queueTab: action.queueTab || null, calendarPreset: action.calendarPreset || null, workspaceProject: action.workspaceProject || null, engagementTab: action.engagementTab || null,
+      settingsTab: action.settingsTab || null, resultsTab: action.resultsTab || null};
     case "CLEAR_DRIVE_RETURN": return {...state, driveReturn: null};
     case "SET_THEME": return {...state, theme: action.theme};
     case "ADD_TOAST": return {...state, toasts:[...state.toasts, {id:uid("toast"), message:action.message, variant:action.variant||"ok"}]};
@@ -1362,23 +1364,24 @@ const AppCtx = React.createContext(null);
 function useApp(){ return React.useContext(AppCtx); }
 
 /* ============================== SIDEBAR ============================== */
+// Sidebar order: Home and Team Chat on top, then the groups (Make = the four tiles), Settings at the foot.
+// Each role only sees what canGo() allows, and a group heading hides when none of its items show.
+const NAV_GROUPS = ["Make", "Content", "Guests"];
 const NAV_ITEMS = [
-  {id:"dashboard", label:"Sanjugo Dashboard", icon:"dashboard"},
-  // The four everyday places sit as tiles at the top of the sidebar (short label under the icon).
-  {id:"create", label:"Create Content", short:"Create", icon:"create", roleGate:"create", tile:true},
-  {id:"calendar", label:"Content Calendar", short:"Calendar", icon:"calendar", tile:true},
-  {id:"queue", label:"Approval Queue", short:"Approvals", icon:"queue", tile:true},
-  {id:"workspace", label:"Workspace", short:"Workspace", icon:"workspace", tile:true},
-  {id:"reviews", label:"Google Reviews", icon:"comment", ownRole:true}, // only for roles that list it (Google Reviews)
+  {id:"dashboard", label:"Home", icon:"dashboard"},
   {id:"chat", label:"Team Chat", icon:"chat"},
-  {id:"engagement", label:"Engagement", icon:"heart"},
-  {id:"library", label:"Content Library", icon:"grid"},
-  {id:"published", label:"Published Content", icon:"published"},
-  {id:"campaigns", label:"Campaigns", icon:"megaphone"},
-  {id:"club35", label:"Club 35", icon:"gift"},
-  {id:"loyalty", label:"Loyalty v1", icon:"folder"},
-  {id:"analytics", label:"Analytics", icon:"analytics"},
-  {id:"settings", label:"Settings", icon:"settings"},
+  {id:"create", label:"Create Content", short:"Create", icon:"create", roleGate:"create", tile:true, group:"Make"},
+  {id:"calendar", label:"Content Calendar", short:"Calendar", icon:"calendar", tile:true, group:"Make"},
+  {id:"queue", label:"Approval Queue", short:"Approvals", icon:"queue", tile:true, group:"Make"},
+  {id:"workspace", label:"Workspace", short:"Workspace", icon:"workspace", tile:true, group:"Make"},
+  {id:"library", label:"Content Library", icon:"grid", group:"Content"},
+  {id:"results", label:"Results", icon:"analytics", group:"Content"}, // Published posts + Analytics, as two tabs
+  {id:"reviews", label:"Google Reviews", icon:"comment", ownRole:true, group:"Guests"}, // only for roles that list it (Google Reviews)
+  {id:"engagement", label:"Engagement", icon:"heart", group:"Guests"},
+  {id:"campaigns", label:"Campaigns", icon:"megaphone", group:"Guests"},
+  {id:"club35", label:"Club 35", icon:"gift", group:"Guests"},
+  {id:"settings", label:"Settings", icon:"settings", foot:true},
+  // Loyalty v1 (route "loyalty") is off the menu: admins reach it from Club 35 → Settings until it is retired.
 ];
 
 function Sidebar({open, onClose}){
@@ -1426,11 +1429,10 @@ function Sidebar({open, onClose}){
         </div>
       </div>
 
-      <nav style={{flex:1, overflowY:"auto", padding:"12px 12px 8px"}}>
-        {NAV_ITEMS.filter(it=>!it.tile).slice(0,1).concat(NAV_ITEMS.some(t=>t.tile && canGo(perms, t.id)) ? [{tiles:true}] : [], NAV_ITEMS.filter(it=>!it.tile && canGo(perms, it.id) && (!it.ownRole || (perms.only && perms.only.includes(it.id)))).slice(1)).map(it=>{
-          if(it.tiles) return (
-            <div key="tiles" style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:6, margin:"8px 0 12px"}}>
-              {NAV_ITEMS.filter(t=>t.tile && canGo(perms, t.id)).map(t=>{
+      <nav style={{flex:1, overflowY:"auto", padding:"12px 12px 8px", display:"flex", flexDirection:"column"}}>
+        {(()=>{
+          const show = it => canGo(perms, it.id) && (!it.ownRole || (perms.only && perms.only.includes(it.id)));
+          const navTile = t => {
                 const locked = t.roleGate && !perms[t.roleGate];
                 const on = state.route===t.id;
                 const badge = t.id==="queue" && pendingCount>0 && !locked ? [pendingCount, "var(--accent)"] : t.id==="workspace" && wsWaiting>0 ? [wsWaiting, "var(--blue)"] : null;
@@ -1444,9 +1446,8 @@ function Sidebar({open, onClose}){
                     {badge && <span style={{position:"absolute", top:6, right:6, background:badge[1], color:"#fff", fontSize:10, fontWeight:700, borderRadius:99, padding:"1px 6px", lineHeight:1.4}}>{badge[0]}</span>}
                   </button>
                 );
-              })}
-            </div>
-          );
+          };
+          const navBtn = it => {
           const locked = it.roleGate && !perms[it.roleGate];
           const activeItem = state.route===it.id;
           return (
@@ -1462,7 +1463,20 @@ function Sidebar({open, onClose}){
               {it.id==="queue" && pendingCount>0 && !locked && <span style={{background:"var(--accent)", color:"#fff", fontSize:10.5, fontWeight:700, borderRadius:99, padding:"1px 7px"}}>{pendingCount}</span>}
             </button>
           );
-        })}
+          };
+          const head = label => <div key={"head-"+label} style={{padding:"14px 11px 6px", fontSize:10.5, fontWeight:700, color:"var(--sidebar-text-dim)", textTransform:"uppercase", letterSpacing:".5px"}}>{label}</div>;
+          const tiles = NAV_ITEMS.filter(t=>t.tile && show(t));
+          const foot = NAV_ITEMS.filter(it=>it.foot && show(it));
+          return <>
+            {NAV_ITEMS.filter(it=>!it.group && !it.foot && show(it)).map(navBtn)}
+            {NAV_GROUPS.map(g=>{
+              if(g==="Make") return tiles.length ? <React.Fragment key={g}>{head(g)}<div style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:6, marginBottom:2}}>{tiles.map(navTile)}</div></React.Fragment> : null;
+              const items = NAV_ITEMS.filter(it=>it.group===g && !it.tile && show(it));
+              return items.length ? <React.Fragment key={g}>{head(g)}{items.map(navBtn)}</React.Fragment> : null;
+            })}
+            {foot.length > 0 && <div style={{marginTop:"auto", paddingTop:10}}><div style={{borderTop:"1px solid var(--sidebar-line)", margin:"6px 0 8px"}}/>{foot.map(navBtn)}</div>}
+          </>;
+        })()}
       </nav>
 
       <div style={{padding:12, borderTop:"1px solid var(--sidebar-line)", position:"relative"}}>
@@ -4354,7 +4368,7 @@ function CampaignsPage(){
     <div style={{display:"flex", justifyContent:"flex-end", gap:8, marginTop:16}}><Button onClick={()=>setNewOpen(null)}>Cancel</Button>
       <Button variant="primary" disabled={!newOpen.name.trim() || !newOpen.start || !!busy} onClick={()=>createCamp(newOpen)}>{busy? "Creating…" : "Create campaign"}</Button></div>
   </div></Modal>;
-  const tabs = [["overview","Overview"],["plan","Plan"],["budget","Budget"],["reports","Sales reports"],["email","Email marketing"],["influencers","Influencers"]];
+  const tabs = [["overview","Overview"],["plan","Plan"],["budget","Budget"],["reports","Sales reports"],["email","Email marketing"],["influencers","Influencers"], ...(admin ? [["names","Campaign list"]] : [])];
   if(data.docs===null) return <div><PageHeader title="Campaigns" subtitle="Loading…"/><Skeleton h={220}/></div>;
   return (
     <div>
@@ -4376,6 +4390,7 @@ function CampaignsPage(){
         {tab==="reports" && <CampReports data={data} admin={admin} toast={toast}/>}
         {tab==="email" && <CampEmail data={data} camps={camps} admin={admin} toast={toast} onOpen={c=>setOpenId(c.id)}/>}
         {tab==="influencers" && <CampInfluencers camps={camps} data={data} admin={admin} toast={toast} onOpen={c=>setOpenId(c.id)}/>}
+        {tab==="names" && admin && <Card style={{padding:18}}><div style={{fontSize:12.5, color:"var(--ink-mute)", marginBottom:12}}>The campaign names posts can be tagged with in Create. Archive old ones to keep the list short.</div><CampaignManager/></Card>}
       </>}
     </div>
   );
@@ -6012,7 +6027,7 @@ function Club35Page(){
   const [tab, setTab] = useState("today");
   const [openId, setOpenId] = useState(null);
   const [bump, setBump] = useState(0);
-  const tabs = [["today","Today"], ["members","Members"], ["log","Log"], ["qr","Join QR codes"], ...(admin ? [["staff","Staff & devices"], ["settings","Settings"]] : [])];
+  const tabs = [["today","Today"], ["members","Members"], ["log","Log"], ["qr","Join QR codes"], ...(admin ? [["staff","Staff & devices"], ["settings","Settings"], ["connect","Connections"]] : [])];
   return (
     <div style={{display:"flex", flexDirection:"column", gap:14}}>
       <PageHeader title="Club 35" subtitle={admin ? "Loyalty card · members, staff and rules" : "Loyalty card · admins change things, everyone can look"}/>
@@ -6028,8 +6043,10 @@ function Club35Page(){
           {tab==="qr" && <C35Qr toast={toast}/>}
           {tab==="staff" && admin && <C35Staff toast={toast}/>}
           {tab==="settings" && admin && <C35Settings toast={toast}/>}
+          {tab==="connect" && admin && <C35Connect toast={toast}/>}
         </div>
       </Card>
+      {tab==="settings" && admin && <div style={{fontSize:12.5, color:"var(--ink-mute)"}}>Old version: Loyalty v1 is off the menu and will be retired once Club 35 launches. <a href="#" onClick={e=>{e.preventDefault(); dispatch({type:"SET_ROUTE", route:"loyalty"});}} style={{color:"var(--accent)", fontWeight:600}}>Open Loyalty v1</a></div>}
       {openId && <C35Member id={openId} admin={admin} toast={toast} onClose={()=>setOpenId(null)} onChange={()=>setBump(b=>b+1)}/>}
     </div>
   );
@@ -6180,7 +6197,7 @@ function C35Member({id, admin, toast, onClose, onChange}){
             </div>
           </Card>}
           <div style={{display:"flex", gap:4, marginTop:16, borderBottom:"1px solid var(--border)"}}>
-            {[["visits","Visits", d.visits.length], ["ledger","Koban history", d.ledger.length], ["audit","Log", d.audit.length], ["draws","Draw entries", d.draws.length]].map(([k,l,c])=>
+            {[["visits","Visits", d.visits.length], ["ledger","Koban history", d.ledger.length], ["audit","Log", d.audit.length], ["draws","Draw entries", d.draws.length], ...((d.bookings||[]).length || (d.links||[]).length ? [["bookings","Bookings", (d.bookings||[]).length]] : [])].map(([k,l,c])=>
               <button key={k} onClick={()=>setView(k)} style={{padding:"8px 10px", border:"none", background:"none", cursor:"pointer", fontSize:13, fontWeight:600, color:view===k ? "var(--ink)" : "var(--ink-mute)", borderBottom:"2px solid "+(view===k ? "var(--accent)" : "transparent"), marginBottom:-1}}>{l} <span style={{fontWeight:500, color:"var(--ink-mute)"}}>{c}</span></button>)}
           </div>
           <div style={{overflowX:"auto", maxHeight:320, overflowY:"auto"}}>
@@ -6197,6 +6214,10 @@ function C35Member({id, admin, toast, onClose, onChange}){
               <td style={c35Td}>{a.branch}{a.detail && a.detail.reason ? " · "+a.detail.reason : ""}{a.detail && a.detail.receipt ? " · #"+a.detail.receipt : ""}</td></tr>)}</tbody></table>}
             {view==="draws" && <table style={{width:"100%", borderCollapse:"collapse"}}><tbody>{d.draws.map(x=><tr key={x.draw_id}><td style={c35Td}>{x.draw_id}</td><td style={c35Td}>{x.source}</td><td style={c35Td}>{c35When(x.created_at)}</td></tr>)}
               {!d.draws.length && <tr><td style={c35Td}>No entries.</td></tr>}</tbody></table>}
+            {view==="bookings" && <div>
+              {(d.links||[]).length>0 && <div style={{fontSize:12.5, color:"var(--ink-mute)", marginBottom:8}}>Linked to {[...new Set(d.links.map(l=>l.system==="opentable" ? "OpenTable" : l.system))].join(", ")} since {c35When(d.links[0].created_at)}</div>}
+              <table style={{width:"100%", borderCollapse:"collapse"}}><tbody>{(d.bookings||[]).map((x,i)=><tr key={i}><td style={c35Td}>{x.at ? c35When(x.at) : "—"}</td><td style={c35Td}>{x.branch || "—"}</td><td style={c35Td}>{x.party ? x.party+" people" : ""}</td><td style={c35Td}>{x.status}</td></tr>)}
+              {!(d.bookings||[]).length && <tr><td style={c35Td}>No bookings yet.</td></tr>}</tbody></table></div>}
           </div>
         </>}
         <div style={{display:"flex", justifyContent:"flex-end", marginTop:14}}><Button size="sm" onClick={onClose}>Close</Button></div>
@@ -6341,6 +6362,60 @@ const C35_FIELDS = [
   ["Gold", [["goldSpend","Eligible spend in 12 months","£"], ["goldMonths","Gold lasts","months"], ["goldUses","10% off uses a Gold year","uses"], ["goldPercent","Gold takes off","%"]]],
   ["Checks", [["flagOver","Flag bills over","£"], ["undoMinutes","Staff can undo for","minutes"]]],
 ];
+/* Club 35 → Connections: other systems (OpenTable first). Ready to plug in; the code is club35/src/connect.js + connectors/. */
+function C35Connect({toast}){
+  const [d, setD] = useState(null);
+  const [f, setF] = useState({});
+  const [busy, setBusy] = useState("");
+  const apply = x => { setD(x); setF(Object.fromEntries(x.connections.map(c=>[c.id, {enabled:c.enabled, places:Object.fromEntries(c.places.map(p=>[p.branch, p.id]))}]))); };
+  useEffect(()=>{ c35Api("connect").then(apply).catch(e=>setD({err:e.message})); }, []);
+  if(!d) return <Skeleton h={200}/>;
+  if(d.err) return <div style={{color:"var(--red)", fontSize:13}}>{d.err}</div>;
+  async function save(id){ setBusy(id); try{ apply(await c35Api("connect/save", {id, ...f[id]})); toast("Saved"); }catch(e){ toast(e.message, "danger"); } setBusy(""); }
+  async function send(){ setBusy("run"); try{ const r = await c35Api("connect/run", {}); apply(r); toast(r.result.sent+" sent"+(r.result.failed ? ", "+r.result.failed+" failed" : "")); }catch(e){ toast(e.message, "danger"); } setBusy(""); }
+  const step = (n, done, title, body) => (
+    <div style={{display:"flex", gap:10, padding:"10px 0", borderTop:"1px solid var(--border)"}}>
+      <div style={{width:22, height:22, borderRadius:99, flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center", fontSize:11.5, fontWeight:700,
+        background: done ? "var(--green-soft)" : "var(--surface-2)", color: done ? "var(--green)" : "var(--ink-mute)"}}>{done ? <Icon name="check" size={13}/> : n}</div>
+      <div style={{flex:1, minWidth:0}}><div style={{fontWeight:600, fontSize:13.5}}>{title}</div><div style={{fontSize:12.5, color:"var(--ink-soft)", marginTop:3, lineHeight:1.5}}>{body}</div></div>
+    </div>);
+  return (
+    <div style={{display:"flex", flexDirection:"column", gap:14}}>
+      <div style={{fontSize:13, color:"var(--ink-soft)", lineHeight:1.5}}>Club 35 is built so other systems plug in without changing how guests or staff use it. Nothing here is switched on yet.</div>
+      {d.connections.map(c=>{ const v = f[c.id] || {places:{}}; const keysOk = !c.missing.length; const placesOk = c.places.every(p=>(v.places[p.branch]||"").trim());
+        const dirty = JSON.stringify(v)!==JSON.stringify({enabled:c.enabled, places:Object.fromEntries(c.places.map(p=>[p.branch, p.id]))});
+        return (
+          <div key={c.id} style={{border:"1px solid var(--border)", borderRadius:12, padding:"14px 16px"}}>
+            <div style={{display:"flex", gap:10, alignItems:"center", flexWrap:"wrap"}}>
+              <div style={{fontWeight:700, fontSize:16, flex:1}}>{c.name}</div>
+              <span style={{fontSize:11.5, fontWeight:700, padding:"3px 9px", borderRadius:99, background: c.live ? "var(--green-soft)" : "var(--surface-2)", color: c.live ? "var(--green)" : "var(--ink-mute)"}}>
+                {c.live ? "Connected" : c.enabled ? "On, but keys missing" : "Ready to plug in"}</span>
+            </div>
+            <ul style={{margin:"8px 0 6px", paddingLeft:18, fontSize:13, lineHeight:1.55, color:"var(--ink-soft)"}}>{c.does.map(x=><li key={x}>{x}</li>)}</ul>
+            {step(1, keysOk, "Keys from "+c.name, keysOk ? "All keys are set." : <>Ask {c.name} for partner API access. The keys are saved on the server, never pasted here: <span style={{fontFamily:"ui-monospace, monospace", fontSize:11.5}}>{c.missing.join(", ")}</span></>)}
+            {step(2, placesOk, "Restaurant ID of each branch", <div style={{display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(150px, 1fr))", gap:8, marginTop:4}}>
+              {c.places.map(p=><Field key={p.branch} label={p.branch}><input value={v.places[p.branch]||""} placeholder={c.name+" ID"} onChange={e=>setF({...f, [c.id]:{...v, places:{...v.places, [p.branch]:e.target.value}}})} style={campInput}/></Field>)}</div>)}
+            {step(3, c.events>0, "Give "+c.name+" this webhook link", <div style={{display:"flex", gap:6, alignItems:"center", marginTop:2, flexWrap:"wrap"}}>
+              <code style={{fontSize:11.5, background:"var(--surface-2)", padding:"4px 8px", borderRadius:6, wordBreak:"break-all"}}>{c.hook}</code>
+              <Button size="sm" variant="ghost" icon="link" onClick={()=>{ navigator.clipboard && navigator.clipboard.writeText(c.hook); toast("Link copied"); }}>Copy</Button></div>)}
+            {step(4, c.live, "Switch on", <label style={{display:"flex", gap:10, alignItems:"center", marginTop:2}}><Toggle on={!!v.enabled} disabled={!keysOk} onChange={x=>setF({...f, [c.id]:{...v, enabled:x}})}/>
+              <span>{keysOk ? (v.enabled ? "On — bookings come in and member changes are sent" : "Off") : "Available once the keys are set"}</span></label>)}
+            <div style={{display:"flex", gap:16, flexWrap:"wrap", fontSize:12.5, color:"var(--ink-mute)", borderTop:"1px solid var(--border)", paddingTop:10}}>
+              <span><b className="num" style={{color:"var(--ink)"}}>{c.bookings}</b> bookings received</span>
+              <span><b className="num" style={{color:"var(--ink)"}}>{c.linked}</b> members linked</span>
+              <span><b className="num" style={{color:"var(--ink)"}}>{c.pending}</b> waiting to send{c.failed ? <> · <b style={{color:"var(--red)"}}>{c.failed} failed</b></> : null}</span>
+              {c.lastEvent && <span>Last booking update {c35When(c.lastEvent)}</span>}
+            </div>
+            <div style={{display:"flex", gap:8, marginTop:12}}>
+              <Button size="sm" variant="primary" disabled={!dirty || busy===c.id} onClick={()=>save(c.id)}>{busy===c.id ? "Saving…" : "Save"}</Button>
+              {c.live && c.pending>0 && <Button size="sm" variant="ghost" disabled={busy==="run"} onClick={send}>Send now</Button>}
+            </div>
+          </div>); })}
+      <div style={{fontSize:12, color:"var(--ink-mute)", lineHeight:1.5}}>For the developer: the {d.connections.map(c=>c.name).join(", ")} code is <span style={{fontFamily:"ui-monospace, monospace"}}>club35/src/connectors/</span> — only <i>parse()</i> (their webhook → our booking) and <i>push()</i> (member → their guest profile) are specific to them.</div>
+    </div>
+  );
+}
+
 function C35Settings({toast}){
   const [d, setD] = useState(null);
   const [f, setF] = useState(null);
@@ -7949,7 +8024,7 @@ function LibraryPage(){
 
       {!connected && <div style={{display:"flex", gap:10, alignItems:"flex-start", padding:"10px 14px", borderRadius:10, border:"1px solid var(--border)", background:"var(--surface)", marginBottom:14, fontSize:12.5, color:"var(--ink-soft)", lineHeight:1.5}}>
         <span style={{flexShrink:0, marginTop:1, fontSize:10.5, fontWeight:700, letterSpacing:".4px", padding:"2px 7px", borderRadius:5, background:"var(--amber-soft)", color:"var(--amber)"}}>NOT CONNECTED</span>
-        <span>You can search and plan with every file, but Creator Studio can't copy files out of Drive yet — thumbnails only show if this browser is signed in to Google. {perms.manageSettings ? <a href="#" onClick={e=>{e.preventDefault(); dispatch({type:"SET_ROUTE", route:"settings"});}} style={{color:"var(--accent)", fontWeight:600}}>Connect Google Drive in Settings</a> : "Ask an admin to connect Google Drive in Settings."}</span>
+        <span>You can search and plan with every file, but Creator Studio can't copy files out of Drive yet — thumbnails only show if this browser is signed in to Google. {perms.manageSettings ? <a href="#" onClick={e=>{e.preventDefault(); dispatch({type:"SET_ROUTE", route:"settings", settingsTab:"content"});}} style={{color:"var(--accent)", fontWeight:600}}>Connect Google Drive in Settings</a> : "Ask an admin to connect Google Drive in Settings."}</span>
       </div>}
 
       <Card style={{padding:12, marginBottom:14}}>
@@ -8266,7 +8341,7 @@ function InsightsSettings(){
   if(!cfg) return <Skeleton h={44}/>;
   const code = {fontFamily:'ui-monospace, Menlo, monospace', fontSize:12, background:"var(--surface-2)", border:"1px solid var(--border)", borderRadius:5, padding:"1px 5px"};
   return cfg.configured
-    ? <SettingRow first on label="Smart insights · Claude" hint={cfg.latest ? "Last run "+fmtDateTime(cfg.latest.generatedAt) : "Dashboard → Generate"}/>
+    ? <SettingRow first on label="Smart insights · Claude" hint={cfg.latest ? "Last run "+fmtDateTime(cfg.latest.generatedAt) : "Home → Generate"}/>
     : <div>
         <SettingRow first on={false} label="Smart insights" hint="Built-in rules"/>
         <MoreInfo label="Use Claude instead">Create an API key at console.anthropic.com, then in Terminal run <span style={code}>wrangler secret put ANTHROPIC_API_KEY</span> and reload.</MoreInfo>
@@ -9367,6 +9442,23 @@ function useStudyPost(){
   }, [state.currentUserId]);
 }
 
+/* ============================== RESULTS ==============================
+   One place for "how did our posts do?": Posts (each published post and its stats) and Analytics (platform totals
+   over a date range). Old links to "published" / "analytics" land on the matching tab. */
+function ResultsPage(){
+  const {state} = useApp();
+  return state.resultsTab==="analytics" ? <AnalyticsPage/> : <PublishedContentPage/>;
+}
+function ResultsTabs({tab}){
+  const {dispatch} = useApp();
+  return (
+    <div className="cf-noscrollbar" style={{display:"flex", gap:2, overflowX:"auto", borderBottom:"1px solid var(--border)", margin:"-6px 0 16px"}}>
+      {[["posts","Posts"], ["analytics","Analytics"]].map(([k, l])=><button key={k} onClick={()=>dispatch({type:"SET_ROUTE", route:"results", resultsTab:k})} style={{flexShrink:0, padding:"10px 12px", border:"none", background:"none", cursor:"pointer", fontSize:13.5, fontWeight:600,
+        color: tab===k ? "var(--ink)" : "var(--ink-mute)", borderBottom:"2px solid "+(tab===k ? "var(--accent)" : "transparent"), marginBottom:-1}}>{l}</button>)}
+    </div>
+  );
+}
+
 function PublishedContentPage(){
   const {state} = useApp();
   const realData = useRealAnalytics();
@@ -9469,8 +9561,9 @@ function PublishedContentPage(){
   const chip = (on, label, onClick)=> <button onClick={onClick} style={{padding:"6px 12px", borderRadius:99, fontSize:12.5, fontWeight:600, cursor:"pointer", border:"1px solid "+(on? "var(--accent)":"var(--border)"), background: on? "var(--accent-soft)":"var(--surface)", color: on? "var(--accent-dark)":"var(--ink-soft)", whiteSpace:"nowrap"}}>{label}</button>;
   return (
     <div>
-      <PageHeader title="Published Content" subtitle={inPeriod.length+" posts · study what worked"+(realData && realData.lastPull? " · stats "+fmtDateTime(realData.lastPull.at) : "")}
+      <PageHeader title="Results" subtitle={inPeriod.length+" posts · study what worked"+(realData && realData.lastPull? " · stats "+fmtDateTime(realData.lastPull.at) : "")}
         action={<Button variant="primary" icon="plus" onClick={()=>setAdding({})}>Add collab post</Button>}/>
+      <ResultsTabs tab="posts"/>
 
       <div style={{display:"flex", gap:6, flexWrap:"wrap", alignItems:"center", marginBottom:14}}>
         {[[30,"30 days"],[90,"90 days"],[365,"1 year"],[0,"All time"]].map(([d,l])=><React.Fragment key={d}>{chip(period===d, l, ()=>setPeriod(d))}</React.Fragment>)}
@@ -10029,7 +10122,8 @@ function AnalyticsPage(){
 
   return (
     <div>
-      <PageHeader title="Analytics" subtitle={"Performance across every platform · "+rangeText}/>
+      <PageHeader title="Results" subtitle={"Performance across every platform · "+rangeText}/>
+      <ResultsTabs tab="analytics"/>
       <div style={{display:"flex", gap:10, alignItems:"center", flexWrap:"wrap", padding:"10px 14px", borderRadius:10, border:"1px solid var(--border)", background:"var(--surface)", marginBottom:14, fontSize:12.5, color:"var(--ink-soft)", lineHeight:1.5}}>
         <div style={{display:"inline-flex", border:"1px solid var(--border)", borderRadius:8, overflow:"hidden", flexShrink:0}}>
           {[["real","Real data"],["sample","Sample data"]].map(([k,l])=>(
@@ -12089,7 +12183,7 @@ function EngagementPage(){
           : <Badge label="ManyChat not connected" color="var(--amber)" soft="var(--amber-soft)"/>) : null}/>
       {err && <Card style={{padding:14, marginBottom:16, color:"var(--red)", fontSize:13}}>{err}</Card>}
       {eng && missing.length>0 && <Card style={{padding:"12px 16px", marginBottom:16, background:"var(--amber-soft)", border:"1px solid color-mix(in srgb, var(--amber) 35%, transparent)", fontSize:13, lineHeight:1.5}}>
-        Not connected yet: {missing.join(", ")}. {admin ? <button onClick={()=>dispatch({type:"SET_ROUTE", route:"settings"})} style={{border:"none", background:"none", padding:0, color:"var(--accent)", fontWeight:600, cursor:"pointer", fontSize:13}}>Settings → Engagement</button> : "An admin needs to finish the set-up in Make."}
+        Not connected yet: {missing.join(", ")}. {admin ? <button onClick={()=>dispatch({type:"SET_ROUTE", route:"settings", settingsTab:"connections"})} style={{border:"none", background:"none", padding:0, color:"var(--accent)", fontWeight:600, cursor:"pointer", fontSize:13}}>Settings → Engagement</button> : "An admin needs to finish the set-up in Make."}
       </Card>}
       <div className="cf-noscrollbar" style={{display:"flex", gap:4, borderBottom:"1px solid var(--border)", marginBottom:18, overflowX:"auto"}}>
         {tabs.map(([k,l])=>{
@@ -12159,16 +12253,19 @@ function EngReplyState({item, who}){
   return null;
 }
 
+const ENG_WHEN = [["","Any time"],["today","Today"],["yesterday","Yesterday"],["7","Last 7 days"],["30","Last 30 days"]];
 function EngComments({onChange}){
   const eg = useEngage();
   const [filter, setFilter] = useState("todo");
+  const [when, setWhen] = useState("");
   const [data, setData] = useState(null);
   const [open, setOpen] = useState(null);
   const [busy, setBusy] = useState("");
-  const load = ()=>eg.get("/comments?filter="+filter).then(setData).catch(e=>eg.toast(e.message, "danger"));
+  const load = ()=>eg.get("/comments?filter="+filter+(when ? "&when="+when : "")).then(setData).catch(e=>eg.toast(e.message, "danger"));
   const sending = !!(data && data.items.some(i=>i.replyState==="sending"));
-  useEffect(()=>{ setData(null); load(); }, [filter]);
-  useEffect(()=>{ const t = setInterval(()=>{ if(!document.hidden) load(); }, sending ? 8000 : 45000); return ()=>clearInterval(t); }, [filter, sending]);
+  useEffect(()=>{ setData(null); load(); }, [filter, when]);
+  useEffect(()=>{ const t = setInterval(()=>{ if(!document.hidden) load(); }, sending ? 8000 : 45000); return ()=>clearInterval(t); }, [filter, when, sending]);
+  const whenLabel = (ENG_WHEN.find(w=>w[0]===when) || ENG_WHEN[0])[1].toLowerCase();
   async function act(path, id, msg){ setBusy(id); try{ await eg.post(path, {id}); msg && eg.toast(msg); await load(); onChange && onChange(); }catch(e){ eg.toast(e.message, "danger"); } setBusy(""); }
   async function clearEmoji(){ setBusy("emoji"); try{ const d = await eg.post("comments/done-emoji"); eg.toast(d.cleared ? d.cleared+" emoji-only comment"+(d.cleared===1?"":"s")+" cleared" : "No emoji-only comments"); await load(); onChange && onChange(); }catch(e){ eg.toast(e.message, "danger"); } setBusy(""); }
   const name = id => { const u = USERS.find(x=>x.id===id); return u ? u.name : null; };
@@ -12179,8 +12276,13 @@ function EngComments({onChange}){
         {filters.map(([k,l])=><ChipToggle key={k} active={filter===k} onClick={()=>setFilter(k)}>{l}</ChipToggle>)}
         {filter==="todo" && data && data.items.length>0 && <Button size="sm" variant="text" disabled={busy==="emoji"} onClick={clearEmoji}>Clear emoji-only</Button>}
       </div>
+      <div style={{display:"flex", gap:6, marginBottom:14, flexWrap:"wrap", alignItems:"center"}}>
+        <Icon name="calendar" size={14} style={{color:"var(--ink-mute)", marginRight:2}}/>
+        {ENG_WHEN.map(([k,l])=>{ const n = data && data.counts ? data.counts[k] : null;
+          return <ChipToggle key={k||"any"} active={when===k} onClick={()=>setWhen(k)}>{l}{n!=null ? <span className="num" style={{opacity:.65, marginLeft:5}}>{n}</span> : null}</ChipToggle>; })}
+      </div>
       {!data ? <div style={{display:"grid", gap:10}}><Skeleton h={110}/><Skeleton h={110}/></div>
-        : !data.items.length ? <Card><EmptyState icon="comment" title={filter==="todo" ? "All answered" : "Nothing here"} subtitle={filter==="todo" ? "New Instagram comments land here within seconds. Urgent ones also go to Team Chat." : null}/></Card>
+        : !data.items.length ? <Card><EmptyState icon="comment" title={when ? "No comments here "+(when==="today" || when==="yesterday" ? whenLabel : "in the "+whenLabel) : filter==="todo" ? "All answered" : "Nothing here"} subtitle={!when && filter==="todo" ? "New Instagram comments land here within seconds. Urgent ones also go to Team Chat." : when ? "Try another day or status above." : null}/></Card>
         : <div style={{display:"grid", gap:12}}>{data.items.map(c=>{
             const replying = open===c.id;
             return (
@@ -12600,7 +12702,7 @@ function GoogleAnalyticsSection({days}){
       <Card style={{padding:18}}>
         <div style={{display:"flex", alignItems:"center", gap:8, marginBottom:2}}><PlatformIcon platform="gbp" size={14}/><div style={{fontSize:14.5, fontWeight:700}}>Google Business</div></div>
         <div style={{fontSize:12, color:"var(--ink-mute)", marginBottom:10}}>Last 28 days on Google Search and Maps, all branches · vs the 28 days before</div>
-        {!maps ? <Skeleton h={120}/> : !gbpTotals || !gbpTotals.any ? <div style={{fontSize:12.5, color:"var(--ink-mute)"}}>No Google Maps numbers yet — they arrive every Monday.</div> : <>
+        {!maps ? <Skeleton h={120}/> : !gbpTotals || !gbpTotals.any ? <div style={{fontSize:12.5, color:"var(--ink-mute)"}}>No Google Maps numbers yet — they're checked every 2 days.</div> : <>
           {row("Views on Google", fmtNum(gbpTotals.views), pct(gbpTotals.views, gbpTotals.viewsBefore))}
           {row("Actions (directions, calls, website, menu…)", fmtNum(gbpTotals.actions), pct(gbpTotals.actions, gbpTotals.actionsBefore))}
           {ENG_BRANCHES.map(([k, l])=>{ const b = maps.branches[k]; if(!b || !b.hasData) return null;
@@ -12677,6 +12779,164 @@ function EngKeywords({goLinks}){
 }
 
 /* ---------- Insights: Instagram stories, Google Maps actions per branch, competitor & creator watch ---------- */
+/* ---------- Growth history (Insights): every check is kept, so these charts grow over time ---------- */
+const HIST_COLORS = ["var(--accent)","var(--blue)","var(--violet)","var(--cyan)","var(--amber)","var(--green)","var(--red)","var(--emerald)"];
+const HIST_RANGES = [["30","30 days"],["90","90 days"],["365","1 year"],["all","All"]];
+const histDay = d => d ? new Date(d.slice(0,10)+"T12:00:00Z").toLocaleDateString("en-GB", {day:"numeric", month:"short"}) : "";
+const histMonth = m => new Date(m+"-15T12:00:00Z").toLocaleDateString("en-GB", {month:"short", year:"numeric"});
+const histSince = r => r==="all" ? "" : engLondonDay(Date.now()-Number(r)*86400000);
+const histPct = (a, b) => b ? Math.round(((a-b)/b)*1000)/10 : null;
+const histMonthDays = m => new Date(Date.UTC(Number(m.slice(0,4)), Number(m.slice(5,7)), 0)).getUTCDate();
+// Fill gaps so every line has a value on every date: carry the last value forward (and the first one back).
+function histFill(vals){
+  const first = vals.find(v=>v!=null); if(first==null) return null;
+  let last = first; return vals.map(v=>{ if(v!=null) last = v; return last; });
+}
+function HistPct({p}){
+  if(p==null || !isFinite(p)) return <span style={{color:"var(--ink-mute)"}}>—</span>;
+  return <span className="num" style={{fontWeight:600, color: p===0 ? "var(--ink-mute)" : p>0 ? "var(--green)" : "var(--red)"}}>{p>0 ? "+" : ""}{p}%</span>;
+}
+function HistTable({head, rows}){
+  const cell = {padding:"7px 8px", borderTop:"1px solid var(--border)", textAlign:"right", whiteSpace:"nowrap"};
+  return (
+    <div style={{overflowX:"auto", marginTop:12}}>
+      <table style={{width:"100%", borderCollapse:"collapse", fontSize:12.5}}>
+        <thead><tr>{head.map((h,i)=><th key={i} style={{...cell, borderTop:"none", textAlign:i ? "right" : "left", fontSize:11, fontWeight:600, color:"var(--ink-mute)"}}>{h}</th>)}</tr></thead>
+        <tbody>{rows.map((r,ri)=><tr key={ri}>{r.map((c,i)=><td key={i} className={i ? "num" : undefined} style={{...cell, textAlign:i ? "right" : "left", fontWeight:i ? 500 : 600}}>{c}</td>)}</tr>)}</tbody>
+      </table>
+    </div>
+  );
+}
+function HistHead({title, sub, children}){
+  return (
+    <div style={{display:"flex", gap:10, alignItems:"flex-start", flexWrap:"wrap", marginBottom:10}}>
+      <div style={{flex:"1 1 220px"}}><div style={{fontWeight:700, fontSize:15}}>{title}</div>{sub && <div style={{fontSize:12, color:"var(--ink-mute)", marginTop:2, lineHeight:1.45}}>{sub}</div>}</div>
+      {children}
+    </div>
+  );
+}
+const histChips = (opts, val, set) => <div style={{display:"flex", gap:6, flexWrap:"wrap"}}>{opts.map(([k,l])=><ChipToggle key={k} active={val===k} onClick={()=>set(k)}>{l}</ChipToggle>)}</div>;
+
+const COMP_GROWTH = [["growth","Follower growth %"],["followers","Followers"],["likes","Avg likes per post"],["posts30","Posts in 30 days"]];
+function EngCompGrowth({reloadKey}){
+  const eg = useEngage();
+  const [data, setData] = useState(null);
+  const [range, setRange] = useState("90");
+  const [metric, setMetric] = useState("growth");
+  useEffect(()=>{ eg.get("/history?what=comp").then(setData).catch(e=>eg.toast(e.message, "danger")); }, [reloadKey]);
+  if(!data) return <Skeleton h={220}/>;
+  const since = histSince(range);
+  const accts = data.accounts.map(a=>({...a, snaps:a.snaps.filter(x=>x.followers!=null && (!since || x.day>=since))})).filter(a=>a.snaps.length);
+  const days = [...new Set(accts.flatMap(a=>a.snaps.map(x=>x.day)))].sort();
+  const allFirst = data.accounts.flatMap(a=>a.snaps.map(x=>x.day)).sort()[0];
+  const nameOf = a => a.kind==="us" ? "Sanjugo (us)" : (a.name || "@"+a.username);
+  const val = (a, x) => metric==="growth" ? (x.followers-a.snaps[0].followers)/a.snaps[0].followers*100 : metric==="followers" ? x.followers : metric==="likes" ? x.avgLikes : x.posts30;
+  let ci = 1;
+  const series = accts.map(a=>{
+    const byDay = Object.fromEntries(a.snaps.map(x=>[x.day, x]));
+    const pts = histFill(days.map(d=>byDay[d] ? val(a, byDay[d]) : null));
+    return pts && {name:nameOf(a), color: a.kind==="us" ? HIST_COLORS[0] : HIST_COLORS[(ci++) % HIST_COLORS.length], points: pts};
+  }).filter(Boolean);
+  const fmt = metric==="growth" ? (v=>(v>0 ? "+" : "")+(Math.round(v*10)/10)+"%") : (v=>fmtNum(Math.round(v)));
+  const csv = ()=>downloadCsv([["Date","Account","Type","Followers","Posts (total)","Avg likes (latest 12)","Avg comments (latest 12)","Posts in last 30 days"],
+    ...data.accounts.flatMap(a=>a.snaps.map(x=>[x.day, "@"+a.username, a.kind==="us" ? "us" : a.kind, x.followers, x.posts, x.avgLikes, x.avgComments, x.posts30]))], "instagram-accounts-history.csv");
+  const rows = accts.map(a=>{
+    const f = a.snaps[0], l = a.snaps[a.snaps.length-1];
+    const span = Math.max(1, (Date.parse(l.day)-Date.parse(f.day))/86400000);
+    return [nameOf(a), fmtNum(l.followers), (l.followers-f.followers>0 ? "+" : "")+fmtNum(l.followers-f.followers), <HistPct p={histPct(l.followers, f.followers)}/>,
+      a.snaps.length>1 ? (l.followers-f.followers>=0 ? "+" : "")+fmtNum(Math.round((l.followers-f.followers)/span*30)) : "—", l.avgLikes==null ? "—" : fmtNum(l.avgLikes)];
+  });
+  return (
+    <Card style={{padding:16, marginBottom:14}}>
+      <HistHead title="Growth over time" sub={allFirst ? `Checked every 2 days and every check is kept (records since ${histDay(allFirst)}). Engagement is recorded from 17 Dec 2026.` : "The first check fills this in."}>
+        <Button size="sm" variant="ghost" icon="download" disabled={!accts.length} onClick={csv}>CSV</Button>
+      </HistHead>
+      <div style={{display:"flex", gap:12, flexWrap:"wrap", marginBottom:10}}>{histChips(COMP_GROWTH, metric, setMetric)}{histChips(HIST_RANGES, range, setRange)}</div>
+      {days.length<2 || !series.length ? <div style={{fontSize:12.5, color:"var(--ink-mute)", padding:"18px 0"}}>{metric==="likes" || metric==="posts30" ? "Engagement history starts with the next check — come back in a few days." : "Not enough checks in this range yet."}</div>
+        : <LineChart fit height={230} series={series} xLabels={days.map(histDay)} valueFmt={fmt}/>}
+      {rows.length>0 && <HistTable head={["Account","Followers now",`Change (${range==="all" ? "all" : HIST_RANGES.find(r=>r[0]===range)[1]})`,"%","Per 30 days","Avg likes"]} rows={rows}/>}
+    </Card>
+  );
+}
+
+const MAPS_GROWTH = [["views","Views on Google"],["actions","All actions"],["directions","Directions"],["calls","Calls"],["website","Website clicks"],["menu","Menu clicks"]];
+function EngMapsGrowth({admin, reloadKey}){
+  const eg = useEngage();
+  const [data, setData] = useState(null);
+  const [metric, setMetric] = useState("views");
+  const [mode, setMode] = useState("day");
+  const [busy, setBusy] = useState(false);
+  const load = ()=>eg.get("/history?what=maps").then(setData).catch(e=>eg.toast(e.message, "danger"));
+  useEffect(()=>{ load(); }, [reloadKey]);
+  if(!data) return <Skeleton h={220}/>;
+  if(!data.months.length) return null;
+  const val = (m, b) => { const x = m.branches[b]; if(!x) return null; return mode==="day" ? x[metric]/Math.max(1, x.days) : x[metric]; };
+  const allOf = m => ENG_BRANCHES.reduce((t,[b])=>t + (val(m, b)||0), 0);
+  const fmt = v => mode==="day" ? (v<10 ? (Math.round(v*10)/10).toString() : fmtNum(Math.round(v))) : fmtNum(Math.round(v));
+  const part = m => ENG_BRANCHES.some(([b])=>m.branches[b] && m.branches[b].days < histMonthDays(m.month));
+  const labels = data.months.map(m=>histMonth(m.month).replace(/ \d{4}$/, m2=>" '"+m2.slice(-2))+(part(m) ? "*" : ""));
+  const series = [...ENG_BRANCHES.map(([b, l], i)=>({name:l, color:HIST_COLORS[i], points:histFill(data.months.map(m=>val(m, b)))})).filter(x=>x.points),
+    {name:"All branches", color:"var(--ink-mute)", dashed:true, points:data.months.map(allOf)}];
+  const rows = data.months.slice().reverse().map((m, i, arr)=>{ const prev = arr[i+1];
+    return [histMonth(m.month)+(part(m) ? "*" : ""), ...ENG_BRANCHES.map(([b])=>{ const v = val(m, b); return v==null ? "—" : fmt(v); }), fmt(allOf(m)),
+      <HistPct p={prev ? histPct(ENG_BRANCHES.reduce((t,[b])=>t+(m.branches[b] ? m.branches[b][metric]/Math.max(1,m.branches[b].days) : 0),0), ENG_BRANCHES.reduce((t,[b])=>t+(prev.branches[b] ? prev.branches[b][metric]/Math.max(1,prev.branches[b].days) : 0),0)) : null}/>]; });
+  const old = data.first && data.first > engLondonDay(Date.now()-450*86400000);
+  async function loadOld(){ setBusy(true); try{ await eg.post("maps/pull", {history:true}); eg.toast("Asking Google for up to 18 months — the charts fill in within a couple of minutes"); setTimeout(load, 40000); setTimeout(load, 90000); }catch(e){ eg.toast(e.message, "danger"); } setBusy(false); }
+  function csvMonths(){ downloadCsv([["Month","Branch","Days with data","Views on Google","Direction requests","Calls","Website clicks","Menu clicks","Bookings","Food orders","All actions"],
+    ...data.months.flatMap(m=>ENG_BRANCHES.filter(([b])=>m.branches[b]).map(([b, l])=>{ const x = m.branches[b]; return [m.month, l, x.days, x.views, x.directions, x.calls, x.website, x.menu, x.bookings, x.orders, x.actions]; }))], "google-maps-by-month.csv"); }
+  async function csvDaily(){ try{ const d = await eg.get("/history?what=mapsDaily"); downloadCsv([["Date","Branch","Metric","Value"], ...d.rows], "google-maps-daily.csv"); }catch(e){ eg.toast(e.message, "danger"); } }
+  const rv = data.reviews || [], rvFirst = rv[0], rvLast = rv[rv.length-1];
+  return (
+    <Card style={{padding:16, marginBottom:14}}>
+      <HistHead title="Month by month" sub={`Every number Google gives is kept — records from ${histDay(data.first)} to ${histDay(data.last)}. * = part month, so compare the per-day average.`}>
+        <div style={{display:"flex", gap:6, flexWrap:"wrap"}}>
+          {admin && old && <Button size="sm" variant="ghost" icon="refresh" disabled={busy} onClick={loadOld}>Load older history</Button>}
+          <Button size="sm" variant="ghost" icon="download" onClick={csvMonths}>Monthly CSV</Button>
+          <Button size="sm" variant="ghost" icon="download" onClick={csvDaily}>Daily CSV</Button>
+        </div>
+      </HistHead>
+      <div style={{display:"flex", gap:12, flexWrap:"wrap", marginBottom:10}}>{histChips(MAPS_GROWTH, metric, setMetric)}{histChips([["day","Per day (average)"],["total","Month total"]], mode, setMode)}</div>
+      {data.months.length<2 ? <div style={{fontSize:12.5, color:"var(--ink-mute)", padding:"18px 0"}}>One month so far — the line starts with the next month.</div>
+        : <LineChart height={230} series={series} xLabels={labels} valueFmt={fmt}/>}
+      <HistTable head={["Month", ...ENG_BRANCHES.map(([,l])=>l), "All", "vs month before"]} rows={rows}/>
+      {rvFirst && rvLast && rvFirst.day!==rvLast.day && <div style={{fontSize:12.5, color:"var(--ink-soft)", marginTop:12, lineHeight:1.6}}>
+        <b>Google reviews</b> since {histDay(rvFirst.day)}: {ENG_BRANCHES.filter(([b])=>rvLast[b]).map(([b, l])=>`${l} ${fmtNum(rvLast[b])} (+${fmtNum(rvLast[b]-(rvFirst[b]||rvLast[b]))})`).join(" · ")}
+      </div>}
+    </Card>
+  );
+}
+
+function EngStoriesGrowth(){
+  const eg = useEngage();
+  const [data, setData] = useState(null);
+  useEffect(()=>{ eg.get("/history?what=stories").then(setData).catch(e=>eg.toast(e.message, "danger")); }, []);
+  if(!data) return <Skeleton h={200}/>;
+  const st = data.stories.filter(x=>x.at);
+  if(!st.length) return null;
+  const avg = (xs, k) => { const v = xs.filter(x=>x[k]!=null); return v.length ? Math.round(v.reduce((t,x)=>t+x[k],0)/v.length) : null; };
+  // Weeks start on Monday (London).
+  const weekOf = iso => { const d = new Date(engLondonDay(iso)+"T12:00:00Z"); d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7)); return d.toISOString().slice(0,10); };
+  const weeks = {}, months = {};
+  for(const x of st){ (weeks[weekOf(x.at)] = weeks[weekOf(x.at)] || []).push(x); const m = engLondonDay(x.at).slice(0,7); (months[m] = months[m] || []).push(x); }
+  const wk = Object.keys(weeks).sort();
+  const series = [{name:"Avg reach per story", color:HIST_COLORS[0], points:histFill(wk.map(w=>avg(weeks[w], "reach")))}, {name:"Avg replies", color:HIST_COLORS[2], points:histFill(wk.map(w=>avg(weeks[w], "replies")))}].filter(x=>x.points);
+  const mk = Object.keys(months).sort().reverse();
+  const rows = mk.map((m, i)=>{ const xs = months[m], prev = months[mk[i+1]];
+    return [histMonth(m), xs.length, avg(xs,"reach")==null ? "—" : fmtNum(avg(xs,"reach")), fmtNum(xs.reduce((t,x)=>t+(x.reach||0),0)), avg(xs,"replies")==null ? "—" : fmtNum(avg(xs,"replies")),
+      avg(xs,"exits")==null ? "—" : fmtNum(avg(xs,"exits")), <HistPct p={prev ? histPct(avg(xs,"reach")||0, avg(prev,"reach")||0) : null}/>]; });
+  const csv = ()=>downloadCsv([["Posted","Type","Reach","Views","Replies","Taps forward","Taps back","Exits","Link"], ...st.map(x=>[x.at, x.type, x.reach, x.views, x.replies, x.tapsForward, x.tapsBack, x.exits, x.permalink])], "instagram-stories-history.csv");
+  return (
+    <Card style={{padding:16, marginBottom:14}}>
+      <HistHead title="Growth over time" sub={`Every story's numbers are kept (records since ${histDay(st[0].at)}). The line is the average per story, week by week.`}>
+        <Button size="sm" variant="ghost" icon="download" onClick={csv}>CSV</Button>
+      </HistHead>
+      {wk.length<2 || !series.length ? <div style={{fontSize:12.5, color:"var(--ink-mute)", padding:"18px 0"}}>The line starts after two weeks of stories.</div>
+        : <LineChart height={210} series={series} xLabels={wk.map(w=>"w/c "+histDay(w))} valueFmt={v=>fmtNum(Math.round(v))}/>}
+      <HistTable head={["Month","Stories","Avg reach","Total reach","Avg replies","Avg exits","Reach vs month before"]} rows={rows}/>
+    </Card>
+  );
+}
+
 function EngInsights({admin}){
   const [view, setView] = useState("stories");
   return (
@@ -12685,7 +12945,7 @@ function EngInsights({admin}){
         {[["stories","Stories"],["maps","Google Maps"],["comp","Competitors"]].map(([k,l])=><ChipToggle key={k} active={view===k} onClick={()=>setView(k)}>{l}</ChipToggle>)}
       </div>
       {view==="stories" && <EngStories/>}
-      {view==="maps" && <EngMaps/>}
+      {view==="maps" && <EngMaps admin={admin}/>}
       {view==="comp" && <EngComp admin={admin}/>}
     </div>
   );
@@ -12706,6 +12966,7 @@ function EngStories(){
         <StatTile icon="chevronRight" label="Avg taps forward" value={a.tapsForward==null ? "—" : fmtNum(a.tapsForward)} sub="skipped ahead"/>
         <StatTile icon="x" label="Avg exits" value={a.exits==null ? "—" : fmtNum(a.exits)} sub="left stories"/>
       </div>
+      <EngStoriesGrowth/>
       {!data.stories.length ? <Card><EmptyState icon="image" title="No story stats yet" subtitle="Instagram sends a story's numbers when it ends, 24 hours after posting. They'll appear here from the next story."/></Card>
         : <Card style={{padding:"4px 0"}}>{data.stories.map((s, i)=>(
             <div key={s.id} style={{display:"flex", gap:12, alignItems:"center", padding:"10px 14px", borderTop: i? "1px solid var(--border)" : "none"}}>
@@ -12729,11 +12990,12 @@ function EngStoryThumb({s}){
 }
 
 const MAPS_ROWS = [["views","Views on Google"],["directions","Direction requests"],["calls","Calls"],["website","Website clicks"],["bookings","Bookings"],["menu","Menu clicks"],["orders","Food orders"]];
-function EngMaps(){
+function EngMaps({admin}){
   const eg = useEngage();
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState(false);
-  const load = ()=>eg.get("/maps").then(setData).catch(e=>eg.toast(e.message, "danger"));
+  const [tick, setTick] = useState(0);
+  const load = ()=>eg.get("/maps").then(d=>{ setData(d); setTick(t=>t+1); }).catch(e=>eg.toast(e.message, "danger"));
   useEffect(()=>{ load(); }, []);
   async function pull(){ setBusy(true); try{ await eg.post("maps/pull"); eg.toast("Asking Google — numbers show up in a minute"); setTimeout(load, 20000); setTimeout(load, 45000); }catch(e){ eg.toast(e.message, "danger"); } setBusy(false); }
   if(!data) return <Skeleton h={200}/>;
@@ -12747,7 +13009,9 @@ function EngMaps(){
         <span style={{fontSize:12, color: last && last.error ? "var(--red)" : "var(--ink-mute)"}}>{last ? (last.error ? "Failed: "+last.error : "Checked "+engAgo(last.at)) : ""}</span>
         <Button size="sm" icon="refresh" disabled={busy} onClick={pull}>Check now</Button>
       </div>
-      {!data.lastDay ? <Card><EmptyState icon="trend" title="No Google Maps numbers yet" subtitle="Checked every Monday morning. Click Check now to fetch the last 60 days."/></Card>
+      {data.lastDay && <EngMapsGrowth admin={admin} reloadKey={tick}/>}
+      {data.lastDay && <div style={{fontWeight:700, fontSize:15, margin:"4px 0 10px"}}>Last 28 days</div>}
+      {!data.lastDay ? <Card><EmptyState icon="trend" title="No Google Maps numbers yet" subtitle="Checked every 2 days. Click Check now to fetch the last 60 days."/></Card>
         : <div style={{display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(260px, 1fr))", gap:12}}>
           {ENG_BRANCHES.map(([k, label])=>{ const b = data.branches[k]; if(!b) return null;
             if(!b.hasData) return <Card key={k} style={{padding:16}}><div style={{fontWeight:700, fontSize:15}}>{label}</div><div style={{fontSize:13, color:"var(--ink-mute)", marginTop:6}}>No numbers yet{data.last && data.last.error && data.last.error.toLowerCase().startsWith(k) ? " — "+data.last.error : ""}.</div></Card>;
@@ -12787,7 +13051,8 @@ function EngComp({admin}){
   const [form, setForm] = useState({username:"", kind:"competitor", label:""});
   const [busy, setBusy] = useState("");
   const [open, setOpen] = useState(null);
-  const load = ()=>eg.get("/comp").then(setData).catch(e=>eg.toast(e.message, "danger"));
+  const [tick, setTick] = useState(0);
+  const load = ()=>eg.get("/comp").then(d=>{ setData(d); setTick(t=>t+1); }).catch(e=>eg.toast(e.message, "danger"));
   useEffect(()=>{ load(); }, []);
   async function add(){ setBusy("add"); try{ const d = await eg.post("comp/add", form); setData(d); setForm({username:"", kind:form.kind, label:""}); eg.toast("Added — numbers show up in a minute"); setTimeout(load, 20000); }catch(e){ eg.toast(e.message, "danger"); } setBusy(""); }
   async function remove(u){ try{ setData(await eg.post("comp/remove", {username:u})); eg.toast("Removed"); }catch(e){ eg.toast(e.message, "danger"); } }
@@ -12805,10 +13070,11 @@ function EngComp({admin}){
         <Button size="sm" variant="primary" icon="plus" disabled={busy==="add" || form.username.trim().length<2} onClick={add}>Watch</Button>
       </Card>}
       <div style={{display:"flex", gap:10, alignItems:"center", marginBottom:12, flexWrap:"wrap"}}>
-        <div style={{fontSize:12.5, color:"var(--ink-mute)", flex:"1 1 240px"}}>Public business and creator accounts only. Checked every 3 days.</div>
+        <div style={{fontSize:12.5, color:"var(--ink-mute)", flex:"1 1 240px"}}>Public business and creator accounts only. Checked every 2 days, with our own account alongside for comparison.</div>
         <span style={{fontSize:12, color: last && last.error ? "var(--red)" : "var(--ink-mute)"}}>{last ? (last.error ? "Failed: "+last.error : "Checked "+engAgo(last.at)) : ""}</span>
         {data.accounts.length>0 && <Button size="sm" icon="refresh" disabled={busy==="pull"} onClick={pull}>Check now</Button>}
       </div>
+      {data.accounts.length>0 && <EngCompGrowth reloadKey={tick}/>}
       {!data.accounts.length ? <Card><EmptyState icon="search" title="No accounts watched yet" subtitle={admin ? "Add a restaurant you compete with, or a creator you might work with, e.g. @sticksnsushi.uk." : "An admin can add accounts to watch."}/></Card>
         : <div style={{display:"grid", gap:12}}>{data.accounts.map(a=>{ const expanded = open===a.username;
             return (
@@ -12817,7 +13083,7 @@ function EngComp({admin}){
                   <EngFace p={{name:a.name || a.username, pic:a.pic}} size={42}/>
                   <div style={{flex:"1 1 160px", minWidth:0}}>
                     <div style={{fontWeight:600, fontSize:14, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}>{a.name || "@"+a.username}</div>
-                    <div style={{fontSize:12, color:"var(--ink-mute)"}}><a href={"https://www.instagram.com/"+a.username+"/"} target="_blank" rel="noopener noreferrer" style={{color:"var(--ink-mute)", textDecoration:"none"}}>@{a.username}</a> · {a.kind==="creator" ? "Creator" : "Competitor"}{a.label ? " · "+a.label : ""}</div>
+                    <div style={{fontSize:12, color:"var(--ink-mute)"}}><a href={"https://www.instagram.com/"+a.username+"/"} target="_blank" rel="noopener noreferrer" style={{color:"var(--ink-mute)", textDecoration:"none"}}>@{a.username}</a> · {a.kind==="us" ? "Our account" : a.kind==="creator" ? "Creator" : "Competitor"}{a.label && a.kind!=="us" ? " · "+a.label : ""}</div>
                   </div>
                   <div style={{display:"flex", gap:14, flexWrap:"wrap"}}>
                     {[["Followers", a.followers==null ? "—" : fmtNum(a.followers)], ["7 days", signed(a.followers7)], ["Posts / 30d", a.posts30], ["Avg likes", a.avgLikes==null ? "—" : fmtNum(a.avgLikes)], ["Engagement", a.engagement==null ? "—" : a.engagement+"%"]].map(([l, v])=>(
@@ -12828,7 +13094,7 @@ function EngComp({admin}){
                 {!a.checkedAt && !a.error && <div style={{fontSize:12.5, color:"var(--ink-mute)", marginTop:8}}>Waiting for the first check…</div>}
                 <div style={{display:"flex", gap:8, marginTop:10, flexWrap:"wrap"}}>
                   {a.posts.length>0 && <Button size="sm" variant="ghost" icon={expanded ? "chevronDown" : "chevronRight"} onClick={()=>setOpen(expanded ? null : a.username)}>{expanded ? "Hide posts" : "Recent posts"}</Button>}
-                  {admin && <ConfirmButton confirmLabel="Stop watching?" onConfirm={()=>remove(a.username)}>Remove</ConfirmButton>}
+                  {admin && a.kind!=="us" && <ConfirmButton confirmLabel="Stop watching?" onConfirm={()=>remove(a.username)}>Remove</ConfirmButton>}
                 </div>
                 {expanded && <div style={{display:"grid", gridTemplateColumns:"repeat(auto-fill, minmax(96px, 1fr))", gap:8, marginTop:10}}>
                   {a.posts.map(p=>(
@@ -13948,51 +14214,30 @@ function SettingsPage(){
       <Card style={{padding:"6px 18px", marginBottom:26}}><PushSettings/></Card>
     </div>
   );
+  // Four tabs: You (alerts), Team (admins: access, roles, workload, activity), Content (stats, Drive, storage,
+  // posting slots, smart insights), Connections (platforms, Make.com, engagement automations, ManyChat).
+  const stabs = [["you","You"], ...(canManage ? [["team","Team"]] : []), ["content","Content"], ["connections","Connections"]];
+  const tab = stabs.some(([k])=>k===state.settingsTab) ? state.settingsTab : state.driveReturn ? "content" : "you";
+  const goTab = k => dispatch({type:"SET_ROUTE", route:"settings", settingsTab:k});
   return (
     <div>
       <PageHeader title="Settings" action={<AccountChip user={user}/>}/>
+      <div className="cf-noscrollbar" style={{display:"flex", gap:2, overflowX:"auto", borderBottom:"1px solid var(--border)", margin:"-6px 0 20px"}}>
+        {stabs.map(([k, l])=><button key={k} onClick={()=>goTab(k)} style={{flexShrink:0, padding:"10px 12px", border:"none", background:"none", cursor:"pointer", fontSize:13.5, fontWeight:600,
+          color: tab===k ? "var(--ink)" : "var(--ink-mute)", borderBottom:"2px solid "+(tab===k ? "var(--accent)" : "transparent"), marginBottom:-1}}>{l}</button>)}
+      </div>
 
-      <SectionTitle>Stats</SectionTitle>
-      <Card style={{padding:"6px 18px", marginBottom:26}}><StatsRefresh/></Card>
-
-      <SectionTitle>Notifications</SectionTitle>
-      <Card style={{padding:"6px 18px", marginBottom:26}}>
-        <SettingRow first label="Workflow updates in Team Chat" hint={canManage? "Approvals, changes and publishing, with @mentions" : "Set by admins"}><Toggle on={state.chatUpdates!==false} disabled={!canManage} onChange={v=>dispatch({type:"SET_CHAT_UPDATES", on:v})}/></SettingRow>
-        <PushSettings/>
-      </Card>
-
-      {canManage && <><TeamWorkload/><RecentActivity/></>}
-
-      <SectionTitle>Content library</SectionTitle>
-      <Card style={{padding:"6px 18px", marginBottom:26}}><DriveSettings canManage={canManage}/></Card>
-
-      {canManage && <>
-        <SectionTitle>Storage</SectionTitle>
-        <Card style={{padding:18, marginBottom:26}}><StorageSettings/></Card>
-        <SectionTitle>Campaigns</SectionTitle>
-        <Card style={{padding:18, marginBottom:26}}><CampaignManager/></Card>
-        <SectionTitle>Smart insights</SectionTitle>
-        <Card style={{padding:"6px 18px", marginBottom:26}}><InsightsSettings/></Card>
-        <SectionTitle>Weekly posting slots</SectionTitle>
-        <Card style={{padding:18, marginBottom:26}}>
-          <div style={{fontSize:12, color:"var(--ink-mute)", marginBottom:12}}>Approved posts without a time go into the next free slot.</div>
-          <TemplateEditor template={state.calendarTemplate} onChange={t=>saveConfig({calendarTemplate:t})}/>
+      {tab==="you" && <>
+        <SectionTitle>Notifications</SectionTitle>
+        <Card style={{padding:"6px 18px", marginBottom:26}}>
+          <SettingRow first label="Workflow updates in Team Chat" hint={canManage? "Approvals, changes and publishing, with @mentions" : "Set by admins"}><Toggle on={state.chatUpdates!==false} disabled={!canManage} onChange={v=>dispatch({type:"SET_CHAT_UPDATES", on:v})}/></SettingRow>
+          <PushSettings/>
         </Card>
+        <div style={{fontSize:12.5, color:"var(--ink-mute)", marginBottom:20}}>Your password and sign-in are under your name, top right.</div>
       </>}
 
-      <SectionTitle>Platforms</SectionTitle>
-      <PlatformConnections/>
-
-      {canManage && <>
-        <SectionTitle>Make.com connections</SectionTitle>
-        <Card style={{padding:18, marginBottom:26}}><MakeSettings/></Card>
-        <SectionTitle>Engagement</SectionTitle>
-        <Card style={{padding:"6px 18px 14px", marginBottom:26}}><EngageSettings/></Card>
-        <SectionTitle>ManyChat</SectionTitle>
-        <Card style={{padding:"6px 18px 14px", marginBottom:26}}><ManyChatSettings/></Card>
-      </>}
-
-      {canManage && <>
+      {tab==="team" && canManage && <><TeamWorkload/><RecentActivity/></>}
+      {tab==="team" && canManage && <>
         <SectionTitle>Team &amp; access</SectionTitle>
         <Card style={{padding:18, marginBottom:26}}><TeamAccessSettings/>
           <MoreInfo label="What each role can do"><div style={{overflow:"auto"}}><table style={{width:"100%", borderCollapse:"collapse", fontSize:13, minWidth:600}}>
@@ -14008,10 +14253,42 @@ function SettingsPage(){
             ))}
           </tbody>
         </table></div>
-          <div style={{fontSize:12.5, color:"var(--ink-soft)", marginTop:10, lineHeight:1.5}}><b>Video Creator</b> (for new video creators) only sees the Dashboard, Team Chat, the Workspace and the Content Library. They see only the ideas the team picked (⭐ Priority or a majority 👍), comment on them, upload drafts and name their finished files, but can't approve content or make posts.</div>
+          <div style={{fontSize:12.5, color:"var(--ink-soft)", marginTop:10, lineHeight:1.5}}><b>Video Creator</b> (for new video creators) only sees Home, Team Chat, the Workspace and the Content Library. They see only the ideas the team picked (⭐ Priority or a majority 👍), comment on them, upload drafts and name their finished files, but can't approve content or make posts.</div>
         </MoreInfo>
         </Card>
       </>}
+
+      {tab==="content" && <>
+        <SectionTitle>Stats</SectionTitle>
+        <Card style={{padding:"6px 18px", marginBottom:26}}><StatsRefresh/></Card>
+        <SectionTitle>Content library</SectionTitle>
+        <Card style={{padding:"6px 18px", marginBottom:26}}><DriveSettings canManage={canManage}/></Card>
+        {canManage && <>
+          <SectionTitle>Storage</SectionTitle>
+          <Card style={{padding:18, marginBottom:26}}><StorageSettings/></Card>
+          <SectionTitle>Smart insights</SectionTitle>
+          <Card style={{padding:"6px 18px", marginBottom:26}}><InsightsSettings/></Card>
+          <SectionTitle>Weekly posting slots</SectionTitle>
+          <Card style={{padding:18, marginBottom:26}}>
+            <div style={{fontSize:12, color:"var(--ink-mute)", marginBottom:12}}>Approved posts without a time go into the next free slot.</div>
+            <TemplateEditor template={state.calendarTemplate} onChange={t=>saveConfig({calendarTemplate:t})}/>
+          </Card>
+        </>}
+      </>}
+
+      {tab==="connections" && <>
+        <SectionTitle>Platforms</SectionTitle>
+        <PlatformConnections/>
+        {canManage && <>
+          <SectionTitle>Make.com connections</SectionTitle>
+          <Card style={{padding:18, marginBottom:26}}><MakeSettings/></Card>
+          <SectionTitle>Engagement</SectionTitle>
+          <Card style={{padding:"6px 18px 14px", marginBottom:26}}><EngageSettings/></Card>
+          <SectionTitle>ManyChat</SectionTitle>
+          <Card style={{padding:"6px 18px 14px", marginBottom:26}}><ManyChatSettings/></Card>
+        </>}
+      </>}
+
       {!canManage && <div style={{fontSize:12, color:"var(--ink-mute)"}}>Other settings are managed by admins{admins.length? " ("+admins.join(", ")+")" : ""}.</div>}
     </div>
   );
@@ -14139,7 +14416,7 @@ function App(){
       const params = new URLSearchParams(m[2] || "");
       if(m[1]==="chat" || m[1]==="reviews" || m[1]==="dashboard") dispatch({type:"SET_ROUTE", route:m[1]});
       else if(m[1]==="queue") dispatch({type:"SET_ROUTE", route:"queue", queueTab: params.get("tab") || null});
-      else if(m[1]==="settings") dispatch({type:"SET_ROUTE", route:"settings", driveReturn: params.get("drive") ? {drive: params.get("drive"), msg: params.get("msg")} : null});
+      else if(m[1]==="settings") dispatch({type:"SET_ROUTE", route:"settings", settingsTab: params.get("drive") ? "content" : params.get("tab") || null, driveReturn: params.get("drive") ? {drive: params.get("drive"), msg: params.get("msg")} : null});
       else if(m[1]==="library") dispatch({type:"SET_ROUTE", route:"library", libraryQuery: params.get("q") || ""});
       else if(m[1]==="workspace") dispatch({type:"SET_ROUTE", route:"workspace", workspaceProject: params.get("p") || null});
       else if(m[1]==="engagement") dispatch({type:"SET_ROUTE", route:"engagement", engagementTab: params.get("tab") || null});
@@ -14242,18 +14519,20 @@ function App(){
 
   useEffect(()=>{
     // Review alerts link to Engagement → Reviews; the Google Reviews role has its own Reviews page instead.
-    if(state.route==="engagement" && !canGo(perms, "engagement") && canGo(perms, "reviews")) dispatch({type:"SET_ROUTE", route:"reviews"});
+    if(state.route==="published" || state.route==="analytics") dispatch({type:"SET_ROUTE", route:"results", resultsTab: state.route==="published" ? "posts" : "analytics"});
+    else if(state.route==="team") dispatch({type:"SET_ROUTE", route:"settings", settingsTab:"team"});
+    else if(state.route==="engagement" && !canGo(perms, "engagement") && canGo(perms, "reviews")) dispatch({type:"SET_ROUTE", route:"reviews"});
     else if(state.route==="reviews" && !(perms.only && perms.only.includes("reviews"))) dispatch({type:"SET_ROUTE", route:"engagement", engagementTab:"reviews"});
     else if((state.route==="create" && !perms.create) || !canGo(perms, state.route==="team" ? "settings" : state.route)) dispatch({type:"SET_ROUTE", route:"dashboard"});
   }, [state.route, user.role]);
 
   const pages = {
     dashboard: user.role==="reviews" ? <ReviewsDashboard/> : <DashboardPage/>, reviews: <ReviewsPage/>, calendar: <ContentCalendarPage/>, queue: <ApprovalQueuePage key={state.queueTab||""}/>,
-    create: <CreateContentPage key={JSON.stringify(state.createPrefill||{})}/>, published: <PublishedContentPage/>, analytics: <AnalyticsPage/>,
-    team: <SettingsPage/>, settings: <SettingsPage/>, chat: <ChatPage/>, library: <LibraryPage key={state.libraryQuery||""}/>,
+    create: <CreateContentPage key={JSON.stringify(state.createPrefill||{})}/>, results: <ResultsPage key={state.resultsTab||""}/>,
+    settings: <SettingsPage key={state.settingsTab||""}/>, chat: <ChatPage/>, library: <LibraryPage key={state.libraryQuery||""}/>,
     workspace: <WorkspacePage key={state.workspaceProject||""}/>, campaigns: <CampaignsPage/>, loyalty: <LoyaltyPage/>, club35: <Club35Page/>, engagement: <EngagementPage key={state.engagementTab||""}/>,
   };
-  const titles = {reviews:"Google Reviews", dashboard:"Sanjugo Dashboard", calendar:"Calendar", queue:"Approval Queue", create:"Create Content", published:"Published", analytics:"Analytics", team:"Team", settings:"Settings", chat:"Team Chat", library:"Content Library", workspace:"Workspace", campaigns:"Campaigns", loyalty:"Loyalty v1", club35:"Club 35", engagement:"Engagement"};
+  const titles = {reviews:"Google Reviews", dashboard:"Home", calendar:"Calendar", queue:"Approval Queue", create:"Create Content", results:"Results", settings:"Settings", chat:"Team Chat", library:"Content Library", workspace:"Workspace", campaigns:"Campaigns", loyalty:"Loyalty v1", club35:"Club 35", engagement:"Engagement"};
 
   if(state.lock) return <LockScreen lock={state.lock}/>;
   const accessOn = !!(state.me && state.me.accessEnabled);

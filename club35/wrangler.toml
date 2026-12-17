@@ -21,3 +21,8 @@ database_id = "c6489cca-3529-4ade-a640-a86e8b633a19"
 
 # Secrets (set with: npx wrangler secret put PIN_PEPPER) — never in this file:
 #   PIN_PEPPER  random text used to scramble staff PINs
+# Later, for OpenTable (see src/connectors/opentable.js): OPENTABLE_CLIENT_ID, OPENTABLE_CLIENT_SECRET, OPENTABLE_WEBHOOK_SECRET
+
+# Sends member changes to connected systems (OpenTable). Switch on together with the connection:
+# [triggers]
+# crons = ["*/10 * * * *"]

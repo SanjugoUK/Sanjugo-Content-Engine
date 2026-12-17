@@ -9,6 +9,7 @@ import {
   rateLimit, limitHit, auditStmt, ledgerStmt, drawEntryStmts, spend12, refreshGold, memberView, pinLookup, closeMember,
 } from "./db.js";
 import { adminRoute } from "./admin.js";
+import { hookIn, afterMemberChange, runOutbox, bookingToday } from "./connect.js";
 
 const CARD_COOKIE = "c35_card";
 
@@ -20,6 +21,11 @@ export default {
     if (p === "/join" || p === "/join/") return Response.redirect(url.origin + "/" + url.search + "#join", 302);
     if (p === "/card" || p === "/terms" || p === "/privacy") return Response.redirect(url.origin + "/" + url.search + "#" + p.slice(1), 302);
     if (!p.startsWith("/api/")) return env.ASSETS.fetch(request);
+    // Webhooks from connected systems (OpenTable later). 404 until a connection is switched on — see src/connect.js.
+    if (p.startsWith("/api/hooks/") && request.method === "POST") {
+      try { await ensureSchema(env); return await hookIn(request, env, p.slice("/api/hooks/".length).replace(/\/+$/, "")); }
+      catch (e) { console.error(e); return json({ error: "Something went wrong." }, 500); }
+    }
 
     // Changes must come from these pages, never from another website.
     if (request.method !== "GET" && request.method !== "HEAD") {
@@ -34,6 +40,10 @@ export default {
       if (!(e instanceof HttpError)) console.error(e);
       return json({ error: e instanceof HttpError ? e.message : "Something went wrong — try again.", code: e.code || null }, e.status || 500);
     }
+  },
+  // Sends member changes to connected systems. Only runs once the cron in wrangler.toml is switched on.
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(ensureSchema(env).then(() => runOutbox(env)).catch((e) => console.error("outbox", e)));
   },
 };
 
@@ -113,6 +123,7 @@ async function guestRoute(request, env, url) {
       throw e;
     }
     const m = await env.DB.prepare("SELECT * FROM members WHERE id = ?1").bind(id).first();
+    await afterMemberChange(env, id, "join");
     return json({ token, card: await memberView(env, m, rules), rules: publicRules(rules) }, 200, cardCookie(url, token));
   }
 
@@ -147,6 +158,7 @@ async function guestRoute(request, env, url) {
       await closeMember(env, m, who, "Guest left Club 35 from My Card");
       return json({ ok: true }, 200, cardCookie(url, ""));
     } else throw new HttpError(400, "Unknown request");
+    await afterMemberChange(env, m.id, b.action);
     mm = await env.DB.prepare("SELECT * FROM members WHERE id = ?1").bind(m.id).first();
     return json({ card: await memberView(env, mm, rules) });
   }
@@ -220,7 +232,9 @@ async function staffRoute(request, env, url) {
 
   if (path === "member" && !POST) {
     const m = await loadMember(url.searchParams.get("id"));
-    return json({ member: await memberView(env, m, rules, { staff: true }) });
+    const view = await memberView(env, m, rules, { staff: true });
+    view.booking = await bookingToday(env, m.id, dev.branch); // from OpenTable once connected; null until then
+    return json({ member: view });
   }
 
   if (path === "visit" && POST) {
@@ -266,6 +280,7 @@ async function staffRoute(request, env, url) {
       ]);
       after = await env.DB.prepare("SELECT * FROM members WHERE id = ?1").bind(m.id).first();
     }
+    await afterMemberChange(env, m.id, "visit");
     return json({ visit: { id: vid, receipt, subtotal: q.subtotal, take: q.take, off: q.discount, source: q.source, earned: q.pointsEarned, flagged: q.flagged, toPay: q.toPay, goldUp: !!(g.changed && g.upgraded) },
       member: await memberView(env, after, rules, { staff: true, history: false }) });
   }
@@ -288,6 +303,7 @@ async function staffRoute(request, env, url) {
       if (/CHECK/i.test(String(e.message))) throw new HttpError(409, "Can't undo — they've already used those " + rules.unit + ". A manager can fix it in Creator Studio.");
       throw e;
     }
+    await afterMemberChange(env, v.member_id, "undo");
     return json({ ok: true, today: await deviceToday(env, dev, rules) });
   }
 

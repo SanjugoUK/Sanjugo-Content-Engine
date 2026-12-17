@@ -66,6 +66,15 @@ const SCHEMA = [
   `CREATE UNIQUE INDEX IF NOT EXISTS events_ext ON events(source, ext_id)`,
   `CREATE TABLE IF NOT EXISTS links (id TEXT PRIMARY KEY, member_id TEXT NOT NULL, system TEXT NOT NULL, place TEXT, ext_id TEXT NOT NULL, created_at TEXT NOT NULL)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS links_ext ON links(system, place, ext_id)`,
+  `CREATE INDEX IF NOT EXISTS links_member ON links(member_id, system)`,
+  // Connections (src/connect.js): bookings from OpenTable & co., and member changes waiting to be sent to them.
+  `CREATE TABLE IF NOT EXISTS bookings (id TEXT PRIMARY KEY, system TEXT NOT NULL, ext_id TEXT NOT NULL, member_id TEXT, guest_ext_id TEXT, place TEXT, branch TEXT,
+    at TEXT, day TEXT, party INTEGER, status TEXT, updated_at TEXT NOT NULL)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS bookings_ext ON bookings(system, ext_id)`,
+  `CREATE INDEX IF NOT EXISTS bookings_member ON bookings(member_id, day)`,
+  `CREATE TABLE IF NOT EXISTS outbox (id TEXT PRIMARY KEY, system TEXT NOT NULL, member_id TEXT NOT NULL, why TEXT, status TEXT NOT NULL DEFAULT 'pending',
+    tries INTEGER NOT NULL DEFAULT 0, error TEXT, created_at TEXT NOT NULL, done_at TEXT)`,
+  `CREATE INDEX IF NOT EXISTS outbox_status ON outbox(status, created_at)`,
 ];
 
 let schemaReady = null;
@@ -221,6 +230,7 @@ export async function memberView(env, m, rules, opts = {}) {
 }
 
 // Leaving / deletion: personal details are wiped, the numbers stay (anonymous) for the accounts.
+// Links to other systems' guest ids go too (the caller then runs afterMemberChange, which finds no link and sends nothing).
 export async function closeMember(env, m, who, why) {
   const at = nowIso();
   await env.DB.batch([
@@ -228,6 +238,9 @@ export async function closeMember(env, m, who, why) {
     env.DB.prepare(`UPDATE members SET first_name = NULL, last_name = NULL, mobile = NULL, email = NULL, birth_day = NULL, birth_month = NULL, card_hash = NULL,
       marketing = 0, points = 0, welcome_left = 0, tier = 'member', gold_uses_left = 0, status = 'closed', closed_at = ?2 WHERE id = ?1`).bind(m.id, at),
     env.DB.prepare("DELETE FROM draw_entries WHERE member_id = ?1").bind(m.id),
+    env.DB.prepare("DELETE FROM links WHERE member_id = ?1").bind(m.id),
+    env.DB.prepare("UPDATE bookings SET member_id = NULL WHERE member_id = ?1").bind(m.id),
+    env.DB.prepare("DELETE FROM outbox WHERE member_id = ?1 AND status = 'pending'").bind(m.id),
     auditStmt(env, { who, action: "closed", member: m.id, detail: { why } }),
   ]);
 }

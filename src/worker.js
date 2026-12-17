@@ -1929,6 +1929,11 @@ function londonTime(s) {
   return asUtc - tzOffsetMs(asUtc, "Europe/London");
 }
 const londonDay = (ts = Date.now()) => new Date(ts + tzOffsetMs(ts, "Europe/London")).toISOString().slice(0, 10);
+// The moment a London day starts (00:00 London, as a UTC ISO time) — midnight is 23:00 UTC the day before in summer.
+function londonMidnightIso(day) {
+  const t = Date.parse(day + "T00:00:00Z");
+  return new Date(t - tzOffsetMs(t, "Europe/London")).toISOString();
+}
 
 async function readState(env) {
   const row = await env.DB.prepare("SELECT data FROM app_state WHERE id = 1").first();
@@ -5125,6 +5130,8 @@ async function ensureEngTables(env) {
       views INTEGER, posted_at TEXT, updated_at TEXT NOT NULL, PRIMARY KEY (username, post_id))`,
     "CREATE TABLE IF NOT EXISTS gbp_daily (location TEXT NOT NULL, day TEXT NOT NULL, metric TEXT NOT NULL, value INTEGER, PRIMARY KEY (location, day, metric))",
   ]) await env.DB.prepare(sql).run();
+  // Added Dec 2026: engagement on each competitor snapshot, so growth can be charted over time.
+  for (const col of ["avg_likes INTEGER", "avg_comments INTEGER", "posts30 INTEGER"]) await env.DB.prepare("ALTER TABLE comp_snaps ADD COLUMN " + col).run().catch(() => {});
   engReady = true;
 }
 
@@ -5289,7 +5296,7 @@ async function engageCallback(env, job, body) {
       const hist = (await kvGet(env, "engage_review_hist")) || {};
       const day = londonDay();
       hist[day] = { ...(hist[day] || {}), [branch]: { total: summary[location].total, avg: summary[location].avg } };
-      for (const d of Object.keys(hist).sort().slice(0, -120)) delete hist[d];
+      for (const d of Object.keys(hist).sort().slice(0, -2000)) delete hist[d]; // ~5 years of daily totals
       await kvSet(env, "engage_review_hist", hist);
     }
     let detail = {}; try { detail = JSON.parse(job.detail || "{}"); } catch (e) {}
@@ -5499,10 +5506,17 @@ async function engageRoute(request, env, url, viewer, ctx) {
     const filter = url.searchParams.get("filter") || "todo";
     const where = { todo: "c.status = 'new'", urgent: "c.status = 'new' AND c.urgent = 1", answered: "c.status = 'answered'", manychat: "c.status = 'manychat'", done: "c.status = 'done'", all: "1 = 1" }[filter] || "c.status = 'new'";
     const order = filter === "todo" || filter === "urgent" ? "c.urgent DESC, c.received_at DESC" : "c.received_at DESC";
+    // Quick date filter (London days): today, yesterday, last 7 / 30 days.
+    const today0 = londonMidnightIso(londonDay()), yest0 = londonMidnightIso(londonDay(Date.now() - 86400e3));
+    const when = url.searchParams.get("when") || "";
+    const range = { today: [today0, null], yesterday: [yest0, today0], 7: [new Date(Date.now() - 7 * 86400e3).toISOString(), null], 30: [new Date(Date.now() - 30 * 86400e3).toISOString(), null] }[when] || [null, null];
     await ensureMakeTables(env);
     const { results } = await env.DB.prepare(`SELECT c.*, sp.permalink AS sp_permalink, sp.caption AS sp_caption, sp.thumb AS sp_thumb, sp.type AS sp_type
       FROM eng_comments c LEFT JOIN social_posts sp ON sp.platform = 'instagram' AND sp.post_id = c.media_id
-      WHERE c.mine = 0 AND ${where} ORDER BY ${order} LIMIT 150`).all();
+      WHERE c.mine = 0 AND ${where} AND (?1 IS NULL OR c.received_at >= ?1) AND (?2 IS NULL OR c.received_at < ?2) ORDER BY ${order} LIMIT 150`).bind(range[0], range[1]).all();
+    const cnt = await env.DB.prepare(`SELECT SUM(c.received_at >= ?1) AS today, SUM(c.received_at >= ?2 AND c.received_at < ?1) AS yesterday,
+      SUM(c.received_at >= ?3) AS d7, SUM(c.received_at >= ?4) AS d30, COUNT(*) AS total FROM eng_comments c WHERE c.mine = 0 AND ${where}`)
+      .bind(today0, yest0, new Date(Date.now() - 7 * 86400e3).toISOString(), new Date(Date.now() - 30 * 86400e3).toISOString()).first();
     const items = (results || []).map(engCommentOut);
     // Our replies under these comments (sent from here or from the Instagram app).
     const ids = items.map((i) => i.id);
@@ -5513,7 +5527,8 @@ async function engageRoute(request, env, url, viewer, ctx) {
     }
     const byParent = {};
     for (const m of mine) (byParent[m.parent_id] = byParent[m.parent_id] || []).push({ id: m.id, text: m.text, at: m.received_at });
-    return json({ items: items.map((i) => ({ ...i, ourReplies: byParent[i.id] || [] })), keywords: (await engConfig(env)).keywords });
+    const counts = { today: (cnt && cnt.today) || 0, yesterday: (cnt && cnt.yesterday) || 0, 7: (cnt && cnt.d7) || 0, 30: (cnt && cnt.d30) || 0, "": (cnt && cnt.total) || 0 };
+    return json({ items: items.map((i) => ({ ...i, ourReplies: byParent[i.id] || [] })), keywords: (await engConfig(env)).keywords, counts });
   }
   if (POST && (path === "comments/done" || path === "comments/reopen")) {
     const id = String(body.id || "");
@@ -5590,7 +5605,7 @@ async function engageRoute(request, env, url, viewer, ctx) {
     const u = String(body.username || "").trim().replace(/^@/, "").replace(/^https?:\/\/(www\.)?instagram\.com\//i, "").replace(/[/?#].*$/, "").toLowerCase();
     if (!/^[a-z0-9._]{1,30}$/.test(u)) throw new HttpError(400, "That doesn't look like an Instagram username.");
     if (u === ENG_IG_USERNAME) throw new HttpError(400, "That's us.");
-    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM comp_accounts").first();
+    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM comp_accounts WHERE kind <> 'us'").first();
     if (n.n >= 20) throw new HttpError(400, "Watch up to 20 accounts — remove one first.");
     const kind = body.kind === "creator" ? "creator" : "competitor";
     await env.DB.prepare("INSERT INTO comp_accounts (username, label, kind, added_by, added_at) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(username) DO UPDATE SET label = excluded.label, kind = excluded.kind")
@@ -5602,12 +5617,17 @@ async function engageRoute(request, env, url, viewer, ctx) {
   if (POST && path === "comp/remove") {
     if (!isAdmin) throw new HttpError(403, "Only admins can change the list.");
     const u = String(body.username || "");
+    if (u === ENG_IG_USERNAME) throw new HttpError(400, "Our own account always stays — it's what the others are compared with.");
     await env.DB.batch(["comp_accounts", "comp_snaps", "comp_posts"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE username = ?1`).bind(u)));
     return json(await compList(env));
   }
   if (POST && path === "comp/pull") return json(await compPull(env, "manual"));
   if (GET && path === "maps") return json(await mapsSummary(env));
-  if (POST && path === "maps/pull") return json(await mapsPull(env, "manual"));
+  if (POST && path === "maps/pull") {
+    if (body.history && !isAdmin) throw new HttpError(403, "Only admins can load the older history.");
+    return json(await mapsPull(env, body.history ? "history" : "manual", body.history ? MAPS_MAX_BACK_DAYS : 60));
+  }
+  if (GET && path === "history") return json(await insightsHistory(env, url.searchParams.get("what")));
 
   // ---- AI drafts + sending replies ----
   if (POST && path === "draft") {
@@ -5680,15 +5700,20 @@ async function engPrune(env) {
 //   keywords, next to clicks on tracked links that carry the same keyword (mc_links.keyword).
 // - Stories: "Engage · Instagram story stats" (Instagram story_insights event, sent when a story ends) posts to the
 //   same /api/engage/in link, then the story's details (field story_media).
-// - Competitors: "Engage · Competitors" webhook, called every 3 days (and on Check now) with a one-time token and the
-//   usernames; Make looks each up with Instagram business discovery and answers on /api/make/callback (kind comp).
-// - Google Maps: "Engage · Google Maps stats" webhook, called every Monday (and on Check now); Make asks the Business
-//   Profile Performance API for each branch's daily numbers and answers on /api/make/callback (kind maps).
+// - Competitors: "Engage · Competitors" webhook, called every 2 days (and on Check now) with a one-time token and the
+//   usernames (our own account is always included, kind "us"); Make looks each up with Instagram business discovery
+//   and answers on /api/make/callback (kind comp). One snapshot per account per day is kept for good (comp_snaps).
+// - Google Maps: "Engage · Google Maps stats" webhook, called every 2 days (and on Check now); Make asks the Business
+//   Profile Performance API for each branch's daily numbers and answers on /api/make/callback (kind maps). Kept for good.
+// - History: /api/engage/history?what=comp|maps|stories — the growth charts (nothing here is ever pruned).
 // ---------------------------------------------------------------------------
 const MAPS_METRICS = ["CALL_CLICKS", "BUSINESS_DIRECTION_REQUESTS", "WEBSITE_CLICKS", "BUSINESS_BOOKINGS", "BUSINESS_FOOD_ORDERS", "BUSINESS_FOOD_MENU_CLICKS",
   "BUSINESS_IMPRESSIONS_MOBILE_MAPS", "BUSINESS_IMPRESSIONS_MOBILE_SEARCH", "BUSINESS_IMPRESSIONS_DESKTOP_MAPS", "BUSINESS_IMPRESSIONS_DESKTOP_SEARCH"];
 const MAPS_LOCATIONS = Object.fromEntries(Object.entries(GBP_LOCATIONS).map(([k, v]) => ["locations/" + v, k]));
-const COMP_EVERY_MS = 3 * 86400e3 - 2 * 3600e3;
+// Competitors (and our own account) and Google Maps are both checked every 2 days; every check is kept for the growth charts.
+const COMP_EVERY_MS = 2 * 86400e3 - 2 * 3600e3;
+const MAPS_EVERY_MS = 2 * 86400e3 - 2 * 3600e3;
+const MAPS_MAX_BACK_DAYS = 540; // Google keeps about 18 months of these numbers
 
 async function engKeywordStats(env, url) {
   await ensureEngTables(env); await ensureMcTables(env); await ensureMakeTables(env);
@@ -5765,6 +5790,7 @@ async function compPull(env, trigger, only) {
   const cfg = await engConfig(env);
   if (!cfg.compPull) throw new HttpError(400, "Add the Competitors webhook in Settings → Engagement first.");
   await ensureEngTables(env); await ensureMakeTables(env);
+  if (!only) await compEnsureUs(env);
   const users = only || ((await env.DB.prepare("SELECT username FROM comp_accounts ORDER BY added_at").all()).results || []).map((r) => r.username);
   if (!users.length) throw new HttpError(400, "Add an account to watch first.");
   const id = "comp_" + crypto.randomUUID().slice(0, 12), token = crypto.randomUUID() + crypto.randomUUID().slice(0, 8), now = new Date().toISOString();
@@ -5775,9 +5801,16 @@ async function compPull(env, trigger, only) {
   return { requestedAt: now, accounts: users.length };
 }
 
+// Our own Instagram account is checked with the others, so the charts show how we grow next to them.
+async function compEnsureUs(env) {
+  await env.DB.prepare("INSERT OR IGNORE INTO comp_accounts (username, label, kind, added_by, added_at) VALUES (?1, 'Sanjugo', 'us', 'system', ?2)")
+    .bind(ENG_IG_USERNAME, new Date().toISOString()).run();
+}
+
 async function compList(env) {
   await ensureEngTables(env);
-  const { results: accts } = await env.DB.prepare("SELECT * FROM comp_accounts ORDER BY COALESCE(followers, 0) DESC").all();
+  if ((await engConfig(env)).compPull) await compEnsureUs(env);
+  const { results: accts } = await env.DB.prepare("SELECT * FROM comp_accounts ORDER BY kind = 'us' DESC, COALESCE(followers, 0) DESC").all();
   const weekAgo = londonDay(Date.now() - 7 * 86400e3), monthAgo = londonDay(Date.now() - 30 * 86400e3);
   const since30 = new Date(Date.now() - 30 * 86400e3).toISOString();
   const out = [];
@@ -5802,13 +5835,13 @@ async function compList(env) {
 }
 
 // ---- Google Maps actions per branch ----
-async function mapsPull(env, trigger) {
+async function mapsPull(env, trigger, backDays) {
   const cfg = await engConfig(env);
   if (!cfg.mapsPull) throw new HttpError(400, "Add the Google Maps webhook in Settings → Engagement first.");
   await ensureEngTables(env); await ensureMakeTables(env);
   const id = "maps_" + crypto.randomUUID().slice(0, 12), token = crypto.randomUUID() + crypto.randomUUID().slice(0, 8), now = new Date().toISOString();
   // Google's numbers arrive a few days late, so ask for the last 60 days each time (older days get corrected too).
-  const end = new Date(Date.now() - 86400e3), start = new Date(Date.now() - 60 * 86400e3);
+  const end = new Date(Date.now() - 86400e3), start = new Date(Date.now() - Math.min(MAPS_MAX_BACK_DAYS, Math.max(60, Number(backDays) || 60)) * 86400e3);
   await env.DB.prepare("INSERT INTO make_jobs (id, kind, token, status, trigger, detail, created_at, updated_at) VALUES (?1, 'maps', ?2, 'sent', ?3, '{}', ?4, ?4)").bind(id, token, trigger, now).run();
   await kvSet(env, "engage_maps_pull", { at: now, trigger });
   try {
@@ -5841,16 +5874,61 @@ async function mapsSummary(env) {
   return { lastDay: lastDay || null, from: cur0 || null, branches, last: await kvGet(env, "engage_maps_pull") };
 }
 
+// ---- Growth history for the Insights charts. Only reads; none of these tables is ever pruned. ----
+async function insightsHistory(env, what) {
+  await ensureEngTables(env);
+  if (what === "comp") {
+    const { results: accts } = await env.DB.prepare("SELECT username, name, kind, label FROM comp_accounts ORDER BY kind = 'us' DESC, COALESCE(followers, 0) DESC").all();
+    const { results: snaps } = await env.DB.prepare("SELECT username, day, followers, media_count, avg_likes, avg_comments, posts30 FROM comp_snaps ORDER BY day").all();
+    return { accounts: (accts || []).map((a) => ({ username: a.username, name: a.name || "", kind: a.kind || "competitor", label: a.label || "",
+      snaps: (snaps || []).filter((x) => x.username === a.username).map((x) => ({ day: x.day, followers: x.followers, posts: x.media_count,
+        avgLikes: x.avg_likes, avgComments: x.avg_comments, posts30: x.posts30 })) })) };
+  }
+  if (what === "maps" || what === "mapsDaily") {
+    if (what === "mapsDaily") {
+      const { results } = await env.DB.prepare("SELECT day, location, metric, value FROM gbp_daily ORDER BY day, location, metric").all();
+      return { rows: (results || []).map((r) => [r.day, MAPS_LOCATIONS[r.location] || r.location, r.metric, r.value || 0]) };
+    }
+    const [{ results: sums }, { results: days }, range] = await Promise.all([
+      env.DB.prepare("SELECT location, substr(day, 1, 7) AS month, metric, SUM(value) AS v FROM gbp_daily GROUP BY location, month, metric").all(),
+      env.DB.prepare("SELECT location, substr(day, 1, 7) AS month, COUNT(DISTINCT day) AS n FROM gbp_daily GROUP BY location, month").all(),
+      env.DB.prepare("SELECT MIN(day) AS first, MAX(day) AS last FROM gbp_daily").first(),
+    ]);
+    const group = { calls: ["CALL_CLICKS"], directions: ["BUSINESS_DIRECTION_REQUESTS"], website: ["WEBSITE_CLICKS"], bookings: ["BUSINESS_BOOKINGS"],
+      orders: ["BUSINESS_FOOD_ORDERS"], menu: ["BUSINESS_FOOD_MENU_CLICKS"], views: MAPS_METRICS.filter((m) => m.startsWith("BUSINESS_IMPRESSIONS")) };
+    const months = {};
+    for (const d of days || []) {
+      const b = MAPS_LOCATIONS[d.location]; if (!b) continue;
+      const m = (months[d.month] = months[d.month] || { month: d.month, branches: {} });
+      m.branches[b] = { days: d.n, views: 0, calls: 0, directions: 0, website: 0, bookings: 0, orders: 0, menu: 0, actions: 0 };
+    }
+    for (const r of sums || []) {
+      const b = MAPS_LOCATIONS[r.location], m = months[r.month]; if (!b || !m || !m.branches[b]) continue;
+      for (const [k, ms] of Object.entries(group)) if (ms.includes(r.metric)) { m.branches[b][k] += r.v || 0; if (k !== "views") m.branches[b].actions += r.v || 0; }
+    }
+    // Google review totals per branch, one reading per day (from the review checks), for "how many reviews we gained".
+    const hist = (await kvGet(env, "engage_review_hist")) || {};
+    return { first: (range && range.first) || null, last: (range && range.last) || null, months: Object.values(months).sort((a, b) => a.month.localeCompare(b.month)),
+      reviews: Object.keys(hist).sort().map((day) => ({ day, ...Object.fromEntries(Object.entries(hist[day]).map(([b, v]) => [b, v.total])) })) };
+  }
+  if (what === "stories") {
+    const { results } = await env.DB.prepare("SELECT media_id, posted_at, received_at, reach, views, replies, exits, taps_forward, taps_back, media_type, permalink FROM eng_stories ORDER BY COALESCE(posted_at, received_at) LIMIT 5000").all();
+    return { stories: (results || []).map((r) => ({ id: r.media_id, at: r.posted_at || r.received_at, reach: r.reach, views: r.views, replies: r.replies, exits: r.exits,
+      tapsForward: r.taps_forward, tapsBack: r.taps_back, type: r.media_type || "", permalink: r.permalink || "" })) };
+  }
+  throw new HttpError(400, "Unknown history.");
+}
+
 async function insightsCron(env, cfg) {
-  const { hour, day } = londonClock();
+  const { hour } = londonClock();
   if (cfg.compPull && hour >= 7 && hour < 9) {
     const last = await kvGet(env, "engage_comp_pull");
     const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM comp_accounts").first().catch(() => ({ n: 0 }));
     if (n && n.n && (!last || Date.now() - Date.parse(last.at || 0) > COMP_EVERY_MS)) await compPull(env, "auto");
   }
-  if (cfg.mapsPull && hour >= 8 && hour < 10 && new Date(day + "T12:00:00Z").getUTCDay() === 1) {
+  if (cfg.mapsPull && hour >= 8 && hour < 10) {
     const last = await kvGet(env, "engage_maps_pull");
-    if (!last || Date.now() - Date.parse(last.at || 0) > 3 * 86400e3) await mapsPull(env, "auto");
+    if (!last || Date.now() - Date.parse(last.at || 0) > MAPS_EVERY_MS) await mapsPull(env, "auto");
   }
 }
 
@@ -5882,6 +5960,14 @@ async function insightsCallback(env, job, body) {
           likes = excluded.likes, comments = excluded.comments, views = excluded.views, posted_at = excluded.posted_at, updated_at = excluded.updated_at`)
         .bind(u, String(x.id).slice(0, 40), String(x.permalink || "").slice(0, 300), dec(x.caption).slice(0, 600), String(x.mediaType || "").slice(0, 20), dec(x.thumb).slice(0, 1500),
           num(x.likes), num(x.comments), num(x.views), toIsoDate(x.at), now).run();
+    }
+    // Today's snapshot also keeps the engagement on the latest 12 posts and how many went up in 30 days.
+    if (followers != null) {
+      const { results: recent } = await env.DB.prepare("SELECT likes, comments, posted_at FROM comp_posts WHERE username = ?1 ORDER BY posted_at DESC LIMIT 12").bind(u).all();
+      const rs = recent || [], since30 = new Date(Date.now() - 30 * 86400e3).toISOString();
+      const avg = (k) => (rs.length ? Math.round(rs.reduce((t, r) => t + (r[k] || 0), 0) / rs.length) : null);
+      await env.DB.prepare("UPDATE comp_snaps SET avg_likes = ?3, avg_comments = ?4, posts30 = ?5 WHERE username = ?1 AND day = ?2")
+        .bind(u, londonDay(), avg("likes"), avg("comments"), rs.filter((r) => r.posted_at && r.posted_at >= since30).length).run();
     }
     await env.DB.prepare("UPDATE make_jobs SET status = 'done', updated_at = ?2 WHERE id = ?1").bind(job.id, now).run();
     return json({ ok: true, posts: posts.length });

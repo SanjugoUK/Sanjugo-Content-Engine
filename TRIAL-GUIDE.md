@@ -237,9 +237,9 @@ This is **not connected**. It's built so that connecting OpenTable later means a
 **Creator Studio → Club 35**
 - Member → **Logins** tab (how, phone type, last seen, logged out and why) and **Log out everywhere**.
 - Log / live activity: login codes (with the code, for the team to read out), logins, logouts, redeem codes made / used / cancelled.
-- Settings: **"Demo: show login codes on the guest's screen"** (off by default — turn on only for demos) and **"Guests' redeem codes last"** (30 minutes).
+- Settings: **"Demo: log in with just a mobile or email (no code)"** (off by default — on for demos and branch tests, off before launch; changed 17 Dec from "show the code on screen", since a code on screen protects nothing) and **"Guests' redeem codes last"** (30 minutes).
 
-**Not yet (phase 2):** sending the code by text or email. Until then the team reads it from the Log, or demo mode shows it on screen. Note for phase 2: when codes are sent, the "we can't find that number" message should become neutral, so nobody can check who's a member.
+**Not yet (phase 2):** sending the code by text or email. Until then the team reads it from the Log, or demo mode skips the code. Note for phase 2: when codes are sent, the "we can't find that number" message should become neutral, so nobody can check who's a member.
 
 **Tested on this Mac (made-up member, deleted afterwards):** join with the birthday box ("14 / 04"; month 4 → "04"); perks show April 2027 and "You're in for December"; redeem £8 → staff typed 890 317 → £62.40 bill → −£8.00, earns 54 → guest phone updated by itself; the same code refused afterwards; £11 and £2.50 refused; cancel works; log out → code from the Log → wrong code "4 tries left" → right code logs in; demo mode shows the code and logs in by email; staff QR link logs in once and is refused the second time; Logins tab shows all three phones; Log out everywhere sends the phone back to log in; an old card key (from before today) still opens and moves into the login history. Rules tests 26/26.
 
@@ -267,3 +267,10 @@ That is still small next to the monthly allowance.
 (Sections 1–4 were published the same way on 17 Dec; afterwards Google Maps history was loaded and competitors were checked.)
 
 Rollback: the previous versions are kept (`git revert`, and Cloudflare keeps the last Club 35 version).
+
+## 7. Renamed to Sanjugo Club + feedback button for the branch preview (built 17 Dec, not live yet)
+
+- "Club 35" → **Sanjugo Club** everywhere people read it: guest page, staff page, card image, Creator Studio section, error messages, T&Cs and privacy wording. Wording already saved in Settings under the old name (the offers tick text) reads with the new name automatically. Not changed: the web address (sanjugo-club35…workers.dev), the planned club35.sanjugo.co.uk address and the club35@sanjugo.co.uk contact in the privacy text.
+- Till buttons are now called **"Sanjugo Club Koban"** and **"Sanjugo Club Gold 10%"** on the staff page: name the till buttons the same.
+- **Feedback:** guest page band "Send feedback" and staff page "Feedback" button → Creator Studio → Sanjugo Club → Overview / Log ("Feedback").
+- Tested on this Mac: renamed pages, guest and staff feedback both arrive in the live activity; test entries deleted. Rules tests 26/26.

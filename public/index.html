@@ -1381,7 +1381,7 @@ const NAV_ITEMS = [
   {id:"reviews", label:"Google Reviews", icon:"comment", ownRole:true, group:"Guests"}, // only for roles that list it (Google Reviews)
   {id:"engagement", label:"Engagement", icon:"heart", group:"Guests"},
   {id:"campaigns", label:"Campaigns", icon:"megaphone", group:"Guests"},
-  {id:"club35", label:"Club 35", icon:"gift", group:"Guests"},
+  {id:"club35", label:"Sanjugo Club", icon:"gift", group:"Guests"},
   {id:"settings", label:"Settings", icon:"settings", foot:true},
 ];
 
@@ -5737,7 +5737,7 @@ function DashGlance({items, go}){
   );
 }
 
-/* Small helpers Club 35 uses (QR images, copy to clipboard, "5 min ago", section headings). */
+/* Small helpers Sanjugo Club uses (QR images, copy to clipboard, "5 min ago", section headings). */
 const LOY_QR_LIB = "https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js";
 const loyAgo = iso=>{ if(!iso) return "never"; const m = Math.max(0, Math.round((Date.now()-new Date(iso))/60000)); return m<1? "just now" : m<60? m+" min ago" : m<1440? Math.round(m/60)+" h ago" : Math.round(m/1440)+" d ago"; };
 function useQrImage(text, size){
@@ -5762,7 +5762,7 @@ function loyCopy(text, what, toast){
 }
 
 /* ============================== CLUB 35 ============================== */
-/* Club 35 is its own app (club35/ folder, own database). This section runs it: today's numbers, members, the log of
+/* Sanjugo Club is its own app (club35/ folder, own database). This section runs it: today's numbers, members, the log of
    every action, staff PINs and devices, and the rules. Requests go to /api/club35/… → the CLUB35 service binding. */
 async function c35Api(path, body){
   const r = await fetch("/api/club35/"+path, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : {cache:"no-store"});
@@ -5781,8 +5781,8 @@ const C35_ACTIONS = {join:"Joined", visit:"Visit", undo:"Visit undone", adjust:"
   details_changed:"Details changed", offers_on:"Offers on", offers_off:"Offers off", birthday_added:"Birthday added", staff_added:"Staff added", staff_pin_reset:"Staff PIN reset",
   staff_off:"Staff switched off", device_added:"Device added", device_relinked:"Device set-up link", device_ready:"Device set up", device_off:"Device switched off", settings:"Settings changed", bonus_added:"Bonus added", bonus_changed:"Bonus changed", bonus_deleted:"Bonus deleted",
   visit_paper:"Visit from paper log", draw_free:"Free draw entry added", draw_free_removed:"Free draw entry removed", draw_picked:"Draw winner picked", draw_redrawn:"Draw redrawn",
-  draw_contacted:"Draw winner contacted", draw_claimed:"Draw prize given"};
-const C35_LOGIN_HOW = {join:"Joined on this phone", code:"Login code", staff:"Staff QR", manager:"Creator Studio link", before:"Opened before login history (Dec 2026)"};
+  draw_contacted:"Draw winner contacted", draw_claimed:"Draw prize given", feedback:"Feedback"};
+const C35_LOGIN_HOW = {join:"Joined on this phone", code:"Login code", number:"Mobile or email only (demo)", staff:"Staff QR", manager:"Creator Studio link", before:"Opened before login history (Dec 2026)"};
 const C35_LOGOUT_WHY = {logout:"they logged out", logout_all:"they logged out on all phones", manager:"a manager logged them out", too_many:"logged in on a newer phone (5 max)", closed:"account deleted"};
 const c35Pill = (text, tone) => { const t = {gold:["#7A5A12","#F6EBD2"], ok:["var(--green)","var(--green-soft)"], bad:["var(--red)","var(--red-soft)"], warn:["var(--amber)","var(--amber-soft)"]}[tone] || ["var(--ink-soft)","var(--surface-2)"];
   return <span style={{fontSize:11, fontWeight:700, padding:"2px 8px", borderRadius:99, background:t[1], color:t[0], whiteSpace:"nowrap"}}>{text}</span>; };
@@ -5796,7 +5796,7 @@ function c35Csv(rows, file){
 }
 
 const c35PaperBody = (a, id) => ({id, day:a.day, branch:a.branch, receipt:a.receipt, subtotal:a.subtotal, take:a.take, amount:a.take==="koban" ? Math.round((+a.amount||0)*100) : 0, booked:a.booked, staffPin:a.staffPin, note:a.note});
-// Club 35 → member → "Add visit from paper log": the paper backup log by each till (Letter 2) when the tablet or internet was down.
+// Sanjugo Club → member → "Add visit from paper log": the paper backup log by each till (Letter 2) when the tablet or internet was down.
 function C35PaperVisit({act, setAct, m, d}){
   const set = p => setAct({...act, ...p, quote:null});
   const q = act.quote && act.quote.quote;
@@ -5965,7 +5965,7 @@ function Club35Page(){
   const tabs = [["today","Overview"], ["members","Members"], ["gold","Gold 10%"], ["draws","Prize draws"], ["qr","Join QR codes"], ...(admin ? [["staff","Staff & devices"], ["settings","Settings"], ["connect","Connections"]] : []), ["log","Log"]];
   return (
     <div style={{display:"flex", flexDirection:"column", gap:14}}>
-      <PageHeader title="Club 35" subtitle={admin ? "Loyalty card · members, staff and rules" : "Loyalty card · admins change things, everyone can look"}/>
+      <PageHeader title="Sanjugo Club" subtitle={admin ? "Loyalty card · members, staff and rules" : "Loyalty card · admins change things, everyone can look"}/>
       <Card style={{padding:0}}>
         <div className="cf-noscrollbar" style={{display:"flex", gap:2, overflowX:"auto", borderBottom:"1px solid var(--border)", padding:"0 10px"}}>
           {tabs.map(([k, l])=><button key={k} onClick={()=>setTab(k)} style={{flexShrink:0, padding:"12px 10px", border:"none", background:"none", cursor:"pointer", fontSize:13.5, fontWeight:600,
@@ -6006,7 +6006,7 @@ function c35Says(a){
     case "undo": return <><b>{who}</b> undid visit #{a.receipt || d.receipt} for <b>{m}</b></>;
     case "card_reopened": return <><b>{who}</b> made a one-time link to open <b>{m}</b>'s card on a phone</>;
     case "login_code": return <><b>{m || who}</b> asked for a login code{d.code ? <>: <b style={{fontFamily:"var(--mono, monospace)", letterSpacing:".08em"}}>{d.code.slice(0,3)+" "+d.code.slice(3)}</b> <span style={{color:"var(--ink-mute)"}}>(read it to them · works 10 min)</span></> : d.shown ? <span style={{color:"var(--ink-mute)"}}> · shown {d.shown}</span> : null}{d.device ? <span style={{color:"var(--ink-mute)"}}> · {d.device}</span> : null}</>;
-    case "card_login": return <><b>{m || who}</b> logged in {({code:"with a code", staff:"from a staff QR", manager:"from a Creator Studio link", join:"by joining"})[d.how] || ""}{d.by ? " ("+d.by+")" : ""}{d.device ? <span style={{color:"var(--ink-mute)"}}> · {d.device}</span> : null}</>;
+    case "card_login": return <><b>{m || who}</b> logged in {({code:"with a code", number:"with just their mobile or email (demo)", staff:"from a staff QR", manager:"from a Creator Studio link", join:"by joining"})[d.how] || ""}{d.by ? " ("+d.by+")" : ""}{d.device ? <span style={{color:"var(--ink-mute)"}}> · {d.device}</span> : null}</>;
     case "card_logout": return <><b>{m || who}</b> logged out{d.device ? <span style={{color:"var(--ink-mute)"}}> · {d.device}</span> : null}</>;
     case "logout_all": return <><b>{who}</b> logged <b>{m}</b> out on every phone{d.phones!=null ? " ("+d.phones+")" : ""}</>;
     case "redeem_made": return <><b>{m || who}</b> made a redeem code for {c35Gbp(d.off)} off{d.code ? <span style={{color:"var(--ink-mute)"}}> · {d.code.slice(0,3)+" "+d.code.slice(3)}</span> : null}</>;
@@ -6021,6 +6021,7 @@ function c35Says(a){
     case "draw_picked": case "draw_redrawn": return <><b>{who}</b> {a.action==="draw_redrawn" ? "redrew" : "picked a winner for"} the {d.draw}: <b>{d.winner}</b> {d.code} (from {c35N(d.entries)} entries){d.reason ? " · "+d.reason : ""}</>;
     case "draw_contacted": case "draw_claimed": return <><b>{who}</b>: {d.draw} winner {d.winner} {a.action==="draw_claimed" ? "got their prize" : "contacted"}</>;
     case "bonus_added": case "bonus_changed": case "bonus_deleted": return <><b>{who}</b>: {(C35_ACTIONS[a.action]||a.action).toLowerCase()} — {d.bonus} ({d.what}, {d.from===d.to ? c35DayText(d.from) : c35DayText(d.from)+" – "+c35DayText(d.to)}){d.on===false ? " · switched off" : ""}</>;
+    case "feedback": return <><b>{who}</b> sent feedback{d.from==="staff" ? " from the staff page" : ""}{a.branch ? " ("+a.branch+")" : ""}: <span style={{fontStyle:"italic"}}>“{d.text}”</span>{d.device ? <span style={{color:"var(--ink-mute)"}}> · {d.device}{d.screen ? " · "+d.screen+" screen" : ""}</span> : null}</>;
     default: return <><b>{who}</b>: {C35_ACTIONS[a.action] || a.action}{m ? <> · <b>{m}</b></> : null}</>;
   }
 }
@@ -6041,7 +6042,7 @@ function C35Activity({open, goLog}){
   return <div>
     <div style={{display:"flex", alignItems:"center", gap:8, marginBottom:8}}>
       <div style={{...loyHead, flex:1, display:"flex", alignItems:"center", gap:7}}><span className="c35-live" style={{width:8, height:8, borderRadius:99, background: err ? "var(--red)" : "var(--green)"}}/>Live activity</div>
-      <span style={{fontSize:11.5, color:"var(--ink-mute)"}}>{err ? "can't reach Club 35" : at ? "updated "+at.toLocaleTimeString("en-GB", {hour:"2-digit", minute:"2-digit", second:"2-digit"}) : ""}</span>
+      <span style={{fontSize:11.5, color:"var(--ink-mute)"}}>{err ? "can't reach Sanjugo Club" : at ? "updated "+at.toLocaleTimeString("en-GB", {hour:"2-digit", minute:"2-digit", second:"2-digit"}) : ""}</span>
       <Button size="sm" variant="ghost" icon="refresh" onClick={load}/>
     </div>
     {!rows ? <Skeleton h={120}/> : !rows.length ? <div style={{fontSize:13, color:"var(--ink-mute)"}}>Nothing yet. Joins, visits and changes show here as they happen.</div> :
@@ -6087,7 +6088,7 @@ function C35Overview({open, toast, goLog}){
   const R = v=>({...c35Td, textAlign:"right"});
   return (
     <div style={{display:"flex", flexDirection:"column", gap:18}}>
-      {!d.open && <div style={{padding:"10px 12px", borderRadius:10, background:"var(--amber-soft)", color:"var(--amber)", fontSize:13}}>Club 35 is switched off in Settings: guests can't join and staff can't record visits.</div>}
+      {!d.open && <div style={{padding:"10px 12px", borderRadius:10, background:"var(--amber-soft)", color:"var(--amber)", fontSize:13}}>Sanjugo Club is switched off in Settings: guests can't join and staff can't record visits.</div>}
       {(d.bonusNow||[]).length > 0 && <div style={{padding:"9px 12px", borderRadius:10, background:"#FCE3E6", color:"#A0213A", fontSize:13}}>
         <b>Bonus live today:</b> {d.bonusNow.map(b=>b.name+" · "+b.label+(b.to!==d.to ? " (until "+c35DayText(b.to)+")" : "")).join(" · ")}</div>}
       <div style={{display:"flex", alignItems:"center", gap:10, flexWrap:"wrap"}}>{chips}
@@ -6249,7 +6250,7 @@ function C35Member({id, admin, toast, onClose, onChange}){
               <Field label="Koban (+ or −)"><input value={act.points} onChange={e=>setAct({...act, points:e.target.value})} placeholder="e.g. 200 or -150" style={campInput}/></Field>
               <Field label="Reason (goes in the log)"><input value={act.reason} onChange={e=>setAct({...act, reason:e.target.value})} placeholder="e.g. Missed visit 12 Dec, receipt 10482" style={campInput}/></Field></div>}
             {act.kind==="paper" && <C35PaperVisit act={act} setAct={setAct} m={m} d={d}/>}
-            {act.kind==="gold" && <Field label={act.on ? "Why make them Gold? (goes in the log)" : "Remove Gold"}><input value={act.reason} onChange={e=>setAct({...act, reason:e.target.value})} placeholder={act.on ? "e.g. Team demo / spend before Club 35" : ""} style={campInput}/></Field>}
+            {act.kind==="gold" && <Field label={act.on ? "Why make them Gold? (goes in the log)" : "Remove Gold"}><input value={act.reason} onChange={e=>setAct({...act, reason:e.target.value})} placeholder={act.on ? "e.g. Team demo / spend before Sanjugo Club" : ""} style={campInput}/></Field>}
             {act.kind==="suspend" && <Field label="Why suspend? Their Koban, Gold and draw entries are wiped."><input value={act.reason} onChange={e=>setAct({...act, reason:e.target.value})} placeholder="e.g. Duplicate account" style={campInput}/></Field>}
             {act.kind==="edit" && <div style={{display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(200px, 1fr))", gap:10}}>
               {[["firstName","First name"],["lastName","Last name"],["mobile","Mobile"],["email","Email"],["birthday","Birthday (DD/MM)"],["note","Note (managers only)"]].map(([k,l])=>
@@ -6313,7 +6314,7 @@ function C35Log({open, toast}){
   const load = ()=>{ const p = new URLSearchParams(Object.entries(f).filter(([,v])=>v)); c35Api("log?"+p.toString()).then(d=>{ setRows(d.rows); setPinStaff(d.pinStaff || null); }).catch(e=>{ setRows([]); toast(e.message, "danger"); }); };
   useEffect(()=>{ const t = setTimeout(load, 300); return ()=>clearTimeout(t); }, [f]);
   const detail = a => { const x = a.detail || {}; return [x.receipt && "#"+x.receipt, x.subtotal!=null && "£"+(x.subtotal/100).toFixed(2), x.off ? (C35_TAKE[x.take]||"")+" −£"+(x.off/100).toFixed(2) : "",
-    x.earned!=null && "+"+x.earned, x.points!=null && (x.points>0 ? "+" : "")+x.points+" Koban", x.reason, x.staff, x.device, x.code && "code "+x.code, x.how && "via "+x.how, x.day && "visit day "+x.day, x.draw, x.winner && "winner "+x.winner, x.name, x.flagged && "FLAGGED", x.changed && Object.keys(x.changed).join(", ")].filter(Boolean).join(" · "); };
+    x.earned!=null && "+"+x.earned, x.points!=null && (x.points>0 ? "+" : "")+x.points+" Koban", x.reason, x.staff, x.device, x.code && "code "+x.code, x.how && "via "+x.how, x.day && "visit day "+x.day, x.draw, x.winner && "winner "+x.winner, x.name, x.text && "“"+x.text+"”", x.screen && x.screen+" screen", x.flagged && "FLAGGED", x.changed && Object.keys(x.changed).join(", ")].filter(Boolean).join(" · "); };
   return (
     <div>
       <div style={{display:"flex", gap:8, flexWrap:"wrap", marginBottom:12}}>
@@ -6462,10 +6463,10 @@ function C35Staff({toast}){
       <div style={{borderRadius:10, background:"var(--surface-2)", padding:"12px 14px"}}>
         <div style={{...loyHead, marginBottom:6}}>How staff use it</div>
         <ol style={{margin:0, paddingLeft:18, fontSize:13, lineHeight:1.6, color:"var(--ink-soft)"}}>
-          <li>When a table pays, ask: “Are you in Club 35?” Type your PIN on the staff page.</li>
+          <li>When a table pays, ask: “Are you a Sanjugo Club member?” Type your PIN on the staff page.</li>
           <li>Scan the QR on their phone or Wallet pass — or type their code (A4821) or mobile.</li>
           <li>Type the food and drink total (no service charge) and the till receipt number.</li>
-          <li>Gold members get Gold 10% picked for them; others can use Koban (£ amount) when there's some to use. Confirm, then press the matching <b>Club 35</b> button on the till.</li>
+          <li>Gold members get Gold 10% picked for them; others can use Koban (£ amount) when there's some to use. Confirm, then press the matching <b>Sanjugo Club</b> button on the till.</li>
           <li>Next guest locks the page. Mistake? Undo works for a short time on the staff page; after that, a manager fixes it here.</li>
         </ol>
         <div style={{fontSize:12, color:"var(--ink-mute)", marginTop:8}}>Staff page: <a href={d.staffUrl} target="_blank" rel="noopener noreferrer" style={{color:"var(--accent)", fontWeight:600}}>{d.staffUrl.replace(/^https?:\/\//, "")}</a></div>
@@ -6474,7 +6475,7 @@ function C35Staff({toast}){
   );
 }
 
-/* Club 35 → Settings → Bonus Koban: campaign bonuses (Valentine's double Koban, quiet-night boosts…), saved on their own
+/* Sanjugo Club → Settings → Bonus Koban: campaign bonuses (Valentine's double Koban, quiet-night boosts…), saved on their own
    (club35 admin routes bonuses, bonus/save, bonus/delete). The rules engine applies the biggest one to each visit. */
 const C35_DOW = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
 const c35Iso = t => new Date(t).toISOString().slice(0,10);
@@ -6625,7 +6626,7 @@ const C35_FIELDS = [
   ["Gold", [["goldSpend","Eligible spend in 12 months","£"], ["goldMonths","Gold lasts","months"], ["goldUses","10% off uses a Gold year","uses"], ["goldPercent","Gold takes off","%"]]],
   ["Checks", [["flagOver","Flag bills over","£"], ["undoMinutes","Staff can undo for","minutes"], ["redeemMinutes","Guests' redeem codes last","minutes"]]],
 ];
-/* Club 35 → Connections: other systems (OpenTable first). Ready to plug in; the code is club35/src/connect.js + connectors/. */
+/* Sanjugo Club → Connections: other systems (OpenTable first). Ready to plug in; the code is club35/src/connect.js + connectors/. */
 function C35Connect({toast}){
   const [d, setD] = useState(null);
   const [f, setF] = useState({});
@@ -6644,7 +6645,7 @@ function C35Connect({toast}){
     </div>);
   return (
     <div style={{display:"flex", flexDirection:"column", gap:14}}>
-      <div style={{fontSize:13, color:"var(--ink-soft)", lineHeight:1.5}}>Club 35 is built so other systems plug in without changing how guests or staff use it. Nothing here is switched on yet.</div>
+      <div style={{fontSize:13, color:"var(--ink-soft)", lineHeight:1.5}}>Sanjugo Club is built so other systems plug in without changing how guests or staff use it. Nothing here is switched on yet.</div>
       {d.connections.map(c=>{ const v = f[c.id] || {places:{}}; const keysOk = !c.missing.length; const placesOk = c.places.every(p=>(v.places[p.branch]||"").trim());
         const dirty = JSON.stringify(v)!==JSON.stringify({enabled:c.enabled, places:Object.fromEntries(c.places.map(p=>[p.branch, p.id]))});
         return (
@@ -6688,7 +6689,7 @@ function C35Settings({toast}){
   if(d.err) return <div style={{color:"var(--red)", fontSize:13}}>{d.err}</div>;
   async function save(){
     setBusy(true);
-    try{ const r = await c35Api("settings/save", {rules:f}); setF(r.rules); setD({...d, rules:r.rules}); toast("Club 35 settings saved — the guest and staff pages use them now"); }
+    try{ const r = await c35Api("settings/save", {rules:f}); setF(r.rules); setD({...d, rules:r.rules}); toast("Sanjugo Club settings saved — the guest and staff pages use them now"); }
     catch(e){ toast(e.message, "danger"); }
     setBusy(false);
   }
@@ -6696,10 +6697,10 @@ function C35Settings({toast}){
   return (
     <div style={{display:"flex", flexDirection:"column", gap:16}}>
       <div style={{display:"flex", gap:16, flexWrap:"wrap"}}>
-        <label style={{display:"flex", gap:10, alignItems:"center", fontSize:13.5}}><Toggle on={f.open} onChange={v=>setF({...f, open:v})}/> <span><b>Club 35 is on</b><br/><span style={{color:"var(--ink-mute)", fontSize:12.5}}>Off = no new sign-ups and no visits recorded</span></span></label>
+        <label style={{display:"flex", gap:10, alignItems:"center", fontSize:13.5}}><Toggle on={f.open} onChange={v=>setF({...f, open:v})}/> <span><b>Sanjugo Club is on</b><br/><span style={{color:"var(--ink-mute)", fontSize:12.5}}>Off = no new sign-ups and no visits recorded</span></span></label>
         <label style={{display:"flex", gap:10, alignItems:"center", fontSize:13.5}}><Toggle on={f.welcomeSameVisit} onChange={v=>setF({...f, welcomeSameVisit:v})}/> <span><b>Welcome usable on the joining day</b><br/><span style={{color:"var(--ink-mute)", fontSize:12.5}}>Off (agreed for now) = from their next visit. Letter 1 says same visit if £35+.</span></span></label>
         <label style={{display:"flex", gap:10, alignItems:"center", fontSize:13.5}}><Toggle on={f.goldNeedsBooking!==false} onChange={v=>setF({...f, goldNeedsBooking:v})}/> <span><b>Gold 10% only on booked visits</b><br/><span style={{color:"var(--ink-mute)", fontSize:12.5}}>On (Letter 1) = staff tick "booked in advance" (OpenTable ticks it). Off = any visit.</span></span></label>
-        <label style={{display:"flex", gap:10, alignItems:"center", fontSize:13.5}}><Toggle on={!!f.loginOnScreen} onChange={v=>setF({...f, loginOnScreen:v})}/> <span><b>Demo: show login codes on the guest's screen</b><br/><span style={{color:f.loginOnScreen ? "var(--red)" : "var(--ink-mute)", fontSize:12.5}}>{f.loginOnScreen ? "On: anyone who knows a member's mobile or email can open their card. Turn off before real guests use it." : "Off = codes show in Log for the team to read out, until texts or emails are set up (phase 2)."}</span></span></label>
+        <label style={{display:"flex", gap:10, alignItems:"center", fontSize:13.5}}><Toggle on={!!f.loginOnScreen} onChange={v=>setF({...f, loginOnScreen:v})}/> <span><b>Demo: log in with just a mobile or email (no code)</b><br/><span style={{color:f.loginOnScreen ? "var(--red)" : "var(--ink-mute)", fontSize:12.5}}>{f.loginOnScreen ? "On: anyone who knows a member's mobile or email can open their card and redeem their Koban. Turn off before launch." : "Off = guests get a 6-number code, shown in Log for the team to read out until texts or emails are set up (phase 2)."}</span></span></label>
       </div>
       {C35_FIELDS.map(([group, fields])=><div key={group}>
         <div style={{...loyHead, marginBottom:8}}>{group}</div>
@@ -14156,7 +14157,7 @@ function App(){
     settings: <SettingsPage key={state.settingsTab||""}/>, chat: <ChatPage/>, library: <LibraryPage key={state.libraryQuery||""}/>,
     workspace: <WorkspacePage key={state.workspaceProject||""}/>, campaigns: <CampaignsPage/>, loyalty: <Club35Page/>, club35: <Club35Page/>, engagement: <EngagementPage key={state.engagementTab||""}/>,
   };
-  const titles = {reviews:"Google Reviews", dashboard:"Home", calendar:"Calendar", queue:"Approval Queue", create:"Create Content", results:"Results", settings:"Settings", chat:"Team Chat", library:"Content Library", workspace:"Workspace", campaigns:"Campaigns", loyalty:"Club 35", club35:"Club 35", engagement:"Engagement"};
+  const titles = {reviews:"Google Reviews", dashboard:"Home", calendar:"Calendar", queue:"Approval Queue", create:"Create Content", results:"Results", settings:"Settings", chat:"Team Chat", library:"Content Library", workspace:"Workspace", campaigns:"Campaigns", loyalty:"Sanjugo Club", club35:"Sanjugo Club", engagement:"Engagement"};
 
   if(state.lock) return <LockScreen lock={state.lock}/>;
   const accessOn = !!(state.me && state.me.accessEnabled);

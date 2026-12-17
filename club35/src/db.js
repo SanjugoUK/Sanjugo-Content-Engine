@@ -1,4 +1,4 @@
-// Club 35 database: tables, settings and shared helpers.
+// Sanjugo Club database: tables, settings and shared helpers.
 // Tables for later phases (draws, vouchers, events, links) are created now, so new modules switch on without moving data.
 import { normRules, codeShow, showMobile, limits, londonDay, goldCheck, isGold, addMonths, bonusLabel } from "./rules.js";
 
@@ -203,7 +203,7 @@ export function ledgerStmt(env, l) {
     .bind(uid("lg"), l.member, l.kind, l.points, l.welcome || 0, l.visit || null, l.by ? l.by.kind : null, l.by ? l.by.id || null : null, l.by ? l.by.name || null : null, l.branch || null, l.note || null, l.at || nowIso());
 }
 
-// Prize-draw entries (one per member per draw), monthly and annual. Managers pick winners in Creator Studio → Club 35 → Prize draws.
+// Prize-draw entries (one per member per draw), monthly and annual. Managers pick winners in Creator Studio → Sanjugo Club → Prize draws.
 export function drawEntryStmts(env, memberId, source, at) {
   const t = at || nowIso();
   const month = londonDay(t).slice(0, 7), year = month.slice(0, 4);

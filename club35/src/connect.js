@@ -1,5 +1,5 @@
 // Connections to other systems — OpenTable first; later Wallet passes, gift cards, the till.
-// Nothing here runs until a connection is switched on in Creator Studio → Club 35 → Settings → Connections AND its
+// Nothing here runs until a connection is switched on in Creator Studio → Sanjugo Club → Settings → Connections AND its
 // secrets are set. Each connection lives in src/connectors/<name>.js with the same shape:
 //   id, name, secrets[], does[]     what it needs and what it does (shown in Creator Studio)
 //   verify(request, env, raw)       is this webhook really from them?

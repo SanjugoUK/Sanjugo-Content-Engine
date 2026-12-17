@@ -1,4 +1,4 @@
-// Manager actions for Creator Studio → Club 35 (called over the AdminApi service binding, never from the internet).
+// Manager actions for Creator Studio → Sanjugo Club (called over the AdminApi service binding, never from the internet).
 // opts: { method, query, body, who: { id, name, role } }. Creator Studio has already checked the sign-in;
 // admins can change things, other signed-in roles can look.
 import { normRules, DEFAULT_RULES, normMobile, normEmail, parseBirthday, showMobile, codeShow, londonDay, addMonths, normBonuses, bonusLabel } from "./rules.js";
@@ -37,7 +37,7 @@ async function adminRouteInner(env, path, opts) {
   const w = opts.who || {};
   const who = { kind: "admin", id: w.id || null, name: String(w.name || "Manager").slice(0, 60) };
   const isAdmin = w.role === "admin";
-  const needAdmin = () => { if (!isAdmin) throw new HttpError(403, "Only admins can change Club 35."); };
+  const needAdmin = () => { if (!isAdmin) throw new HttpError(403, "Only admins can change Sanjugo Club."); };
   const rules = await getRules(env);
   const DB = env.DB;
   const getMember = async (id) => {
@@ -658,7 +658,7 @@ async function adminRouteInner(env, path, opts) {
   if (path === "links" && !POST) {
     return { base: base(env), staff: base(env) + "/staff", join: rules.branches.map((br) => ({ branch: br.name, letter: br.letter, url: base(env) + "/join?b=" + encodeURIComponent(br.name) + "&src=table-" + br.letter.toLowerCase() })) };
   }
-  throw new HttpError(404, "Unknown Club 35 request: " + path);
+  throw new HttpError(404, "Unknown Sanjugo Club request: " + path);
 }
 
 function rowVisit(v) {

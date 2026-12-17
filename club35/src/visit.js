@@ -1,5 +1,5 @@
 // Recording and undoing a visit. Used by the staff page (/api/staff/visit, /undo) and by managers in Creator Studio
-// (Club 35 → member → "Add visit from paper log", and undo after the staff page's 15 minutes).
+// (Sanjugo Club → member → "Add visit from paper log", and undo after the staff page's 15 minutes).
 import { quoteVisit, goldCheck, londonDay } from "./rules.js";
 import { HttpError, nowIso, uid, auditStmt, ledgerStmt, drawEntryStmts, spend12 } from "./db.js";
 
@@ -23,7 +23,7 @@ export async function recordVisit(env, rules, v, { dry = false } = {}) {
   const ruleNow = day === londonDay(at) ? at : day + "T12:00:00.000Z";
   const used = await env.DB.prepare("SELECT v.created_at, v.staff_name, m.code FROM visits v LEFT JOIN members m ON m.id = v.member_id WHERE v.branch = ?1 AND v.receipt = ?2 AND v.undone_at IS NULL")
     .bind(branch, receipt).first();
-  if (used) throw new HttpError(409, `Receipt ${receipt} is already on Club 35 (${showCode(used.code)}, ${timeOf(used.created_at)}${used.staff_name ? " by " + used.staff_name : ""}). One account per bill.`, "duplicate");
+  if (used) throw new HttpError(409, `Receipt ${receipt} is already on Sanjugo Club (${showCode(used.code)}, ${timeOf(used.created_at)}${used.staff_name ? " by " + used.staff_name : ""}). One account per bill.`, "duplicate");
   const q = quoteVisit(m, rules, { subtotal: v.subtotal, take: v.take || "none", amount: Math.round(+v.amount || 0), booked: !!v.booked, branch, now: ruleNow });
   if (!q.ok) throw new HttpError(400, q.error, q.code);
   if (dry) return { q };
@@ -51,7 +51,7 @@ export async function recordVisit(env, rules, v, { dry = false } = {}) {
   stmts.push(...drawEntryStmts(env, m.id, "visit", ruleNow));
   try { await env.DB.batch(stmts); }
   catch (e) {
-    if (/UNIQUE/i.test(String(e.message))) throw new HttpError(409, `Receipt ${receipt} is already on Club 35. One account per bill.`, "duplicate");
+    if (/UNIQUE/i.test(String(e.message))) throw new HttpError(409, `Receipt ${receipt} is already on Sanjugo Club. One account per bill.`, "duplicate");
     if (/CHECK/i.test(String(e.message))) throw new HttpError(409, "Their balance just changed — open their card again.", "stale");
     throw e;
   }

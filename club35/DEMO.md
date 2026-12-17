@@ -1,13 +1,13 @@
-# Club 35 — team demo guide (17 Dec 2026)
+# Sanjugo Club — team demo guide (17 Dec 2026)
 
 **Test link (guests and staff):** https://sanjugo-club35.rapid-dust-8baf.workers.dev
-**Managers:** Creator Studio → **Club 35** in the left menu
+**Managers:** Creator Studio → **Sanjugo Club** in the left menu
 
 The test link shows an orange "Team preview" band. Nothing here is real money, and nothing is connected to the till.
 
 ## Before the meeting (about 10 minutes)
 
-1. In Creator Studio, go to **Club 35 → Staff & devices**.
+1. In Creator Studio, go to **Sanjugo Club → Staff & devices**.
 2. **Add staff:** one person per branch (for example "Demo Shoreditch", "Demo Angel" and "Demo Victoria").
    - You type each person's 4-number PIN (or tap "Make one for me"). Easy ones like 1234 aren't allowed.
 3. **Add device:** for example "Demo iPad · Angel".
@@ -30,16 +30,16 @@ The test link shows an orange "Team preview" band. Nothing here is real money, a
 - Point out "Next guest", which locks the page so the next person types their own PIN.
 
 **3. Show the safety checks**
-- Record receipt **1001** again. It's blocked with the message "already on Club 35 … by Demo Angel".
+- Record receipt **1001** again. It's blocked with the message "already on Sanjugo Club … by Demo Angel".
 - Try Koban on a **£30** bill. It's blocked because the minimum is £35.
 - Record **£620**. It's accepted, then shows as a **flagged bill** in Creator Studio → Overview.
 - Press **Undo** on the last visit. It's allowed for 15 minutes.
 
 **4. Using Koban**
 - On the joining day, the welcome £5 is locked (the agreed rule).
-- To show it straight away: Creator Studio → **Club 35 → Settings** → switch on "Welcome usable on the joining day" → Save.
+- To show it straight away: Creator Studio → **Sanjugo Club → Settings** → switch on "Welcome usable on the joining day" → Save.
   - Then record a **£40** bill with Koban **£5**. It takes £5 off and earns 35 Koban.
-  - The staff screen says which **Club 35** till button to press.
+  - The staff screen says which **Sanjugo Club** till button to press.
 - **Switch the setting off again afterwards.**
 
 **4b. The guest redeems from their phone (added 17 Dec)**
@@ -53,8 +53,8 @@ The test link shows an orange "Team preview" band. Nothing here is real money, a
 - On My Card, tap **Log out** (top) — the phone goes to the log-in screen.
 - Type the mobile or email → **Get my code** → type the 6 numbers → the card opens.
 - Where's the code? No text/email sender yet, so:
-  - **Demo mode:** Creator Studio → Club 35 → Settings → switch on "Demo: show login codes on the guest's screen" → Save. The code then shows on the phone. **Switch it off after the demo.**
-  - **Off (default):** the code shows in Creator Studio → Club 35 → Overview (live activity) and Log, for the team to read out.
+  - **Demo mode:** Creator Studio → Sanjugo Club → Settings → switch on "Demo: log in with just a mobile or email (no code)" → Save. The guest types their mobile or email and the card opens straight away. **Switch it off before launch:** while it's on, anyone who knows a member's mobile can open their card.
+  - **Off (default):** the code shows in Creator Studio → Sanjugo Club → Overview (live activity) and Log, for the team to read out.
 - Creator Studio → Members → open the guest → **Logins** tab: every phone (how they got in, phone type, last seen, logged out or not), and **Log out everywhere** for a lost phone.
 
 **5. Gold**
@@ -87,7 +87,7 @@ The test link shows an orange "Team preview" band. Nothing here is real money, a
 - Birthday and Gold mid-year vouchers (waiting for Yan's £ values)
 - Automatic expiry (12 months) and deletion (24 months)
 - A real Apple/Google Wallet pass that updates itself
-- Sending login codes by text or email (phase 2: needs an email or SMS sender; until then demo mode or the team reads the code from the Log)
+- Sending login codes by text or email (phase 2: needs an email or SMS sender; until then the team reads the code from the Log, or demo mode skips the code)
 - The club35.sanjugo.co.uk address
   - Don't print table QR codes until this is set up, because the test link will change.
 
@@ -97,3 +97,9 @@ The test link shows an orange "Team preview" band. Nothing here is real money, a
 2. Is one combined tick ("18 or over + agree to T&Cs and Privacy") OK?
 3. Can a receipt number repeat at the same branch (per till, or does it reset daily)?
 4. What are the £ values of the birthday voucher and the Gold mid-year gift?
+
+## Branch team preview (17 Dec 2026)
+
+- The club is now called **Sanjugo Club** on every screen (guest page, staff page, Creator Studio). The web address still says `sanjugo-club35` for now.
+- **Send feedback:** the orange "Team preview" band on the guest page and the **Feedback** button on the staff page let anyone send an idea or a bug. It shows in Creator Studio → Sanjugo Club → Overview (live activity) and Log (filter "Feedback"), with the phone type, branch (staff page) and screen.
+- For the preview, switch on in Settings: **"Demo: log in with just a mobile or email (no code)"** and **"Welcome usable on the joining day"**, so people can join and redeem straight away. Switch both back before launch.

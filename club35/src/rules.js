@@ -1,6 +1,6 @@
-// Club 35 rules (Letter 1, approved 7 Dec 2026), as plain functions with no database, so they can be tested.
+// Sanjugo Club rules (Letter 1, approved 7 Dec 2026), as plain functions with no database, so they can be tested.
 // Money is in pence; 1 Koban = 1p, so Koban and pence are the same number.
-// Every number comes from Settings (Creator Studio → Club 35 → Settings), with these defaults.
+// Every number comes from Settings (Creator Studio → Sanjugo Club → Settings), with these defaults.
 
 export const DEFAULT_RULES = {
   unit: "Koban",
@@ -29,9 +29,9 @@ export const DEFAULT_RULES = {
   termsVersion: "draft-2026-12",
   terms: "",
   privacy: "",
-  marketingText: "Optional: send me Club 35 offers, news and prize draw updates by email and WhatsApp. I can switch these off any time.",
+  marketingText: "Optional: send me Sanjugo Club offers, news and prize draw updates by email and WhatsApp. I can switch these off any time.",
   bonuses: [],               // bonus Koban for campaigns (Valentine's double Koban…) — see bonusesToday below
-  loginOnScreen: false,      // DEMO ONLY: show the 6-number login code on the guest's screen (no text/email sender yet). Off = the code goes to Creator Studio → Club 35 → Log
+  loginOnScreen: false,      // DEMO ONLY: a mobile or email that's on a card signs straight in, no code (no text/email sender yet). Off = 6-number code, read out from Creator Studio → Sanjugo Club → Log
   redeemMinutes: 30,         // how long a guest's redeem code (My Card → Redeem) stays valid
 };
 
@@ -41,6 +41,9 @@ const num = (v, d, lo, hi) => {
 };
 
 // Settings saved by managers, checked and filled in with the defaults.
+// The club was renamed from "Club 35" to "Sanjugo Club" (17 Dec 2026): wording saved under the old name reads with the new one.
+const newName = (t) => String(t || "").replace(/Sanjugo · Club 35|Sanjugo Club 35|Club 35/g, "Sanjugo Club");
+
 export function normRules(saved) {
   const s = Object.assign({}, DEFAULT_RULES, saved || {});
   const D = DEFAULT_RULES;
@@ -66,9 +69,9 @@ export function normRules(saved) {
     expiryMonths: Math.round(num(s.expiryMonths, D.expiryMonths, 1, 120)),
     branches: branches.length ? branches.map((b) => ({ name: String(b.name).slice(0, 40), letter: b.letter })) : D.branches,
     termsVersion: String(s.termsVersion || D.termsVersion).slice(0, 40),
-    terms: String(s.terms || ""),
-    privacy: String(s.privacy || ""),
-    marketingText: String(s.marketingText || D.marketingText).slice(0, 400),
+    terms: newName(s.terms),
+    privacy: newName(s.privacy),
+    marketingText: newName(s.marketingText || D.marketingText).slice(0, 400),
     bonuses: normBonuses(s.bonuses, branches.length ? branches.map((b) => b.name) : D.branches.map((b) => b.name)),
     loginOnScreen: !!s.loginOnScreen,
     redeemMinutes: Math.round(num(s.redeemMinutes, D.redeemMinutes, 5, 240)),
@@ -76,7 +79,7 @@ export function normRules(saved) {
 }
 
 /* ---------- Bonus Koban for campaigns ----------
-   Managers add these in Creator Studio → Club 35 → Settings, e.g. "Valentine's Day: double Koban on 14 Feb".
+   Managers add these in Creator Studio → Sanjugo Club → Settings, e.g. "Valentine's Day: double Koban on 14 Feb".
    A bonus runs on London days from…to (both included), and can be limited to some days of the week, some branches,
    Gold or Members only, and bills of £X or more. Kinds:
      multiply — the visit earns value × the usual Koban (2 = double; Gold's 2 per £1 becomes 4)

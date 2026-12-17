@@ -1,7 +1,7 @@
-// Sanjugo · Club 35 — its own Cloudflare app (Worker + D1).
+// Sanjugo Club — its own Cloudflare app (Worker + D1).
 //   Guests:   /            landing, join (#join), My Card (#card), terms, privacy  → /api/info, /api/join, /api/card
 //   Staff:    /staff       branch phone or iPad, staff PIN on every action        → /api/staff/*
-//   Managers: Creator Studio → Club 35, through the AdminApi service binding (not reachable from the internet).
+//   Managers: Creator Studio → Sanjugo Club, through the AdminApi service binding (not reachable from the internet).
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { quoteVisit, goldCheck, normMobile, normEmail, parseBirthday, pence, londonDay, bonusesToday, bonusLabel, redeemCheck } from "./rules.js";
 import {
@@ -57,7 +57,7 @@ export class AdminApi extends WorkerEntrypoint {
       return { ok: true, data: await adminRoute(this.env, String(path || ""), opts || {}) };
     } catch (e) {
       if (!(e instanceof HttpError)) console.error(e);
-      return { ok: false, status: e.status || 500, error: e instanceof HttpError ? e.message : "Club 35 error: " + (e.message || "unknown") };
+      return { ok: false, status: e.status || 500, error: e instanceof HttpError ? e.message : "Sanjugo Club error: " + (e.message || "unknown") };
     }
   }
 }
@@ -106,7 +106,7 @@ async function memberByContact(env, raw) {
   const mobile = email ? "" : normMobile(s);
   if (!email && !mobile) throw new HttpError(400, "Type the mobile number or email you joined with.");
   const m = await env.DB.prepare(`SELECT * FROM members WHERE ${email ? "email" : "mobile"} = ?1 AND status = 'active'`).bind(email || mobile).first();
-  if (!m) throw new HttpError(404, `We can't find a Club 35 card with that ${email ? "email" : "mobile number"}. Check it, or join free.`, "not_found");
+  if (!m) throw new HttpError(404, `We can't find a Sanjugo Club card with that ${email ? "email" : "mobile number"}. Check it, or join free.`, "not_found");
   return m;
 }
 const loginCodeHash = (env, memberId, code) => hmacHex(pepper(env), "lc:" + memberId + ":" + code);
@@ -118,10 +118,27 @@ async function guestRoute(request, env, url) {
 
   if (path === "info" && !POST) return json({ rules: publicRules(rules) });
 
+  /* Team preview feedback (guest and staff pages): ideas and bugs go to Creator Studio → Sanjugo Club → Log / Overview. */
+  if (path === "feedback" && POST) {
+    const b = await body(request);
+    await rateLimit(env, "feedback:" + ip(request), 30, 3600, "Thanks, that's plenty for now. Try again in an hour.");
+    const text = String(b.text || "").trim().slice(0, 1500);
+    if (text.length < 2) throw new HttpError(400, "Type what you think first.");
+    const from = b.from === "staff" ? "staff" : "guest";
+    let m = null, d = null;
+    try { m = await memberByCard(request, env); } catch (e) { /* no card on this phone */ }
+    if (from === "staff") { try { d = await deviceOf(request, env); } catch (e) { /* not a set-up device */ } }
+    const name = String(b.name || "").trim().slice(0, 60) || (m ? [m.first_name, m.last_name].filter(Boolean).join(" ") : "");
+    await auditStmt(env, { who: { kind: from, id: m && from === "guest" ? m.id : null, name: name || (from === "staff" ? "Staff" : "A guest") }, action: "feedback",
+      member: m && from === "guest" ? m.id : null, branch: d ? d.branch : null,
+      detail: { text, from, screen: String(b.screen || "").slice(0, 40), device: deviceLabel(request.headers.get("User-Agent")) } }).run();
+    return json({ ok: true });
+  }
+
   if (path === "join" && POST) {
     const b = await body(request);
     await rateLimit(env, "join:" + ip(request), 12, 3600, "Too many sign-ups from here — try again in an hour, or ask the team.");
-    if (!rules.open) throw new HttpError(403, "Club 35 sign-ups aren't open yet.");
+    if (!rules.open) throw new HttpError(403, "Sanjugo Club sign-ups aren't open yet.");
     const first = String(b.firstName || "").trim().slice(0, 40), last = String(b.lastName || "").trim().slice(0, 40);
     if (!first || !last) throw new HttpError(400, "Please add your first and last name.");
     const mobile = normMobile(b.mobile);
@@ -160,22 +177,27 @@ async function guestRoute(request, env, url) {
     return json({ token, card: await memberView(env, m, rules), rules: publicRules(rules) }, 200, cardCookie(url, token));
   }
 
-  /* log in on a phone: a 6-number code (10 minutes, 5 tries), or a one-time link from the team */
+  /* log in on a phone: a 6-number code (10 minutes, 5 tries), or a one-time link from the team.
+     Demo mode (setting loginOnScreen): a mobile or email that's on a card signs straight in, no code. */
   if (path === "login/start" && POST) {
     const b = await body(request);
-    await rateLimit(env, "login:" + ip(request), 10, 3600, "Too many tries from here. Wait an hour, or ask the team to open your card.");
+    await rateLimit(env, "login:" + ip(request), rules.loginOnScreen ? 30 : 10, 3600, "Too many tries from here. Wait an hour, or ask the team to open your card.");
     const m = await memberByContact(env, b.who);
+    if (rules.loginOnScreen) {
+      await rateLimit(env, "loginnum:" + m.id, 20, 3600, "Too many log-ins for this card. Wait an hour, or ask the team to open your card.");
+      return logIn(request, env, url, rules, m, "number");
+    }
     await rateLimit(env, "logincode:" + m.id, 5, 3600, "Too many codes for this card. Wait an hour, or ask the team to open your card.");
     const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000)), at = nowIso();
     await env.DB.batch([
       env.DB.prepare("UPDATE login_codes SET until = ?2 WHERE member_id = ?1 AND kind = 'code' AND used_at IS NULL AND until > ?2").bind(m.id, at), // only the newest code works
       env.DB.prepare("INSERT INTO login_codes (id, member_id, kind, secret_hash, until, created_at) VALUES (?1, ?2, 'code', ?3, ?4, ?5)")
         .bind(uid("lc"), m.id, await loginCodeHash(env, m.id, code), new Date(Date.now() + 10 * 60000).toISOString(), at),
-      // No text or email sender yet (phase 2): the code goes in Creator Studio → Club 35 → Log, or on screen in demo mode.
+      // No text or email sender yet (phase 2): the code goes in Creator Studio → Sanjugo Club → Log for the team to read out.
       auditStmt(env, { who: { kind: "guest", id: m.id, name: m.first_name }, action: "login_code", member: m.id,
-        detail: rules.loginOnScreen ? { shown: "on screen (demo mode)", device: deviceLabel(request.headers.get("User-Agent")) } : { code, device: deviceLabel(request.headers.get("User-Agent")) } }),
+        detail: { code, device: deviceLabel(request.headers.get("User-Agent")) } }),
     ]);
-    return json({ ok: true, firstName: m.first_name, minutes: 10, demoCode: rules.loginOnScreen ? code : null });
+    return json({ ok: true, minutes: 10 });
   }
   if (path === "login/verify" && POST) {
     const b = await body(request);
@@ -214,7 +236,7 @@ async function guestRoute(request, env, url) {
       const { results: ledger } = await env.DB.prepare("SELECT kind, points, note, branch, created_at FROM ledger WHERE member_id = ?1 ORDER BY created_at").bind(m.id).all();
       const out = { exported: nowIso(), member: { code: m.code, firstName: m.first_name, lastName: m.last_name, mobile: m.mobile, email: m.email, birthDay: m.birth_day, birthMonth: m.birth_month,
         branch: m.branch, tier: m.tier, points: m.points, marketing: !!m.marketing, termsVersion: m.terms_version, termsAccepted: m.terms_at, joined: m.joined_at }, visits, ledger };
-      return new Response(JSON.stringify(out, null, 2), { headers: { "Content-Type": "application/json", "Content-Disposition": `attachment; filename="club35-${m.code}.json"`, "Cache-Control": "no-store" } });
+      return new Response(JSON.stringify(out, null, 2), { headers: { "Content-Type": "application/json", "Content-Disposition": `attachment; filename="sanjugo-club-${m.code}.json"`, "Cache-Control": "no-store" } });
     }
     let mm = await refreshGold(env, m, rules);
     if (!POST) {
@@ -234,7 +256,7 @@ async function guestRoute(request, env, url) {
       await env.DB.batch([env.DB.prepare("UPDATE members SET birth_day = ?2, birth_month = ?3, birth_saved_at = ?4 WHERE id = ?1").bind(m.id, bd.day, bd.month, nowIso()),
         auditStmt(env, { who, action: "birthday_added", member: m.id })]);
     } else if (b.action === "leave") {
-      await closeMember(env, m, who, "Guest left Club 35 from My Card");
+      await closeMember(env, m, who, "Guest left Sanjugo Club from My Card");
       return json({ ok: true }, 200, cardCookie(url, ""));
     } else if (b.action === "logout" || b.action === "logout_all") {
       const all = b.action === "logout_all", at = nowIso();
@@ -246,7 +268,7 @@ async function guestRoute(request, env, url) {
       return json({ ok: true }, 200, cardCookie(url, ""));
     } else if (b.action === "redeem") {
       // The guest picks how much to take off; staff scan the QR or type the 6 numbers, then add the bill and receipt as usual.
-      if (!rules.open) throw new HttpError(403, "Club 35 is paused just now. Ask the team.");
+      if (!rules.open) throw new HttpError(403, "Sanjugo Club is paused just now. Ask the team.");
       const r = redeemCheck(mm, rules, pence(b.amount));
       if (!r.ok) throw new HttpError(400, r.error, r.code);
       await rateLimit(env, "redeem:" + m.id, 20, 3600, "Too many redeem codes. Wait a while, or ask the team.");
@@ -297,7 +319,7 @@ async function logIn(request, env, url, rules, m, how, byName, extraStmt) {
 async function deviceOf(request, env) {
   const t = request.headers.get("X-Device") || "";
   const d = t.length >= 30 ? await env.DB.prepare("SELECT * FROM devices WHERE token_hash = ?1").bind(await sha256hex(t)).first() : null;
-  if (!d || d.revoked) throw new HttpError(401, "This device isn't set up for Club 35 (or was switched off). Type a new set-up code from a manager.", "device_off");
+  if (!d || d.revoked) throw new HttpError(401, "This device isn't set up for Sanjugo Club (or was switched off). Type a new set-up code from a manager.", "device_off");
   return d;
 }
 async function staffOf(request, env, dev) {
@@ -384,7 +406,7 @@ async function staffRoute(request, env, url) {
   }
 
   if (path === "visit" && POST) {
-    if (!rules.open) throw new HttpError(403, "Club 35 is switched off in Settings.");
+    if (!rules.open) throw new HttpError(403, "Sanjugo Club is switched off in Settings.");
     const m = await loadMember(b.id);
     const receipt = cleanReceipt(b.receipt);
     const subtotal = pence(b.subtotal);
@@ -412,7 +434,7 @@ async function staffRoute(request, env, url) {
     const v = await env.DB.prepare("SELECT * FROM visits WHERE id = ?1").bind(String(b.visit || "")).first();
     if (!v || v.undone_at) throw new HttpError(404, "Nothing to undo.");
     if (v.branch !== dev.branch) throw new HttpError(403, "Undo it on a device at " + v.branch + ", or ask a manager.");
-    if (Date.now() - Date.parse(v.created_at) > rules.undoMinutes * 60000) throw new HttpError(403, `Undo only works for ${rules.undoMinutes} minutes. A manager can undo it in Creator Studio (Club 35 → the member → Visits).`);
+    if (Date.now() - Date.parse(v.created_at) > rules.undoMinutes * 60000) throw new HttpError(403, `Undo only works for ${rules.undoMinutes} minutes. A manager can undo it in Creator Studio (Sanjugo Club → the member → Visits).`);
     await undoVisit(env, rules, v, who);
     await afterMemberChange(env, v.member_id, "undo");
     return json({ ok: true, today: await deviceToday(env, dev, rules) });

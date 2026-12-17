@@ -25,7 +25,7 @@ export default {
 
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    // Loyalty v1's guest and staff pages moved to the Club 35 app — old QR codes and bookmarks land there.
+    // Loyalty v1's guest and staff pages moved to the Sanjugo Club app — old QR codes and bookmarks land there.
     const old = url.pathname.replace(/\.html$/, "").replace(/\/+$/, "");
     if (old === "/club" || old === "/join" || old === "/staff") return Response.redirect(club35Url(env) + (old === "/club" ? "/" : old) + url.search, 302);
 
@@ -68,8 +68,8 @@ export default {
     if (url.pathname === "/api/auth/logout" && request.method === "POST") {
       try { return await signOut(request, env); } catch (e) { return json({ error: e.message || "Sign-out failed" }, e.status || 500); }
     }
-    // Loyalty v1 closed (17 Dec 2026): its card and staff APIs now just say where Club 35 lives.
-    if (url.pathname.startsWith("/api/club/")) return json({ error: "This old loyalty card has closed. Club 35 is here: " + club35Url(env), url: club35Url(env) }, 410);
+    // Loyalty v1 closed (17 Dec 2026): its card and staff APIs now just say where Sanjugo Club lives.
+    if (url.pathname.startsWith("/api/club/")) return json({ error: "This old loyalty card has closed. Sanjugo Club is here: " + club35Url(env), url: club35Url(env) }, 410);
     if (url.pathname.startsWith("/api/")) {
       try {
         viewer = await identify(request, env);
@@ -158,7 +158,7 @@ export default {
     }
 
     if (url.pathname === "/api/club35" || url.pathname.startsWith("/api/club35/")) {
-      try { return await club35Route(request, env, url, viewer); } catch (e) { return json({ error: e.message || "Club 35 error" }, e.status || 500); }
+      try { return await club35Route(request, env, url, viewer); } catch (e) { return json({ error: e.message || "Sanjugo Club error" }, e.status || 500); }
     }
 
     if (url.pathname === "/api/occasions" || url.pathname === "/api/occasions/status") {
@@ -1865,7 +1865,7 @@ async function pushRoute(request, env, url, viewer) {
 const MAKE_PLATFORMS = ["instagram", "facebook", "tiktok", "youtube", "gbp"];
 const MAKE_HOOK_RE = /^https:\/\/hook\.[a-z0-9]+\.make\.com\/[A-Za-z0-9]+$/;
 const DEFAULT_PUBLIC_URL = "https://sanjugo-content-engine.rapid-dust-8baf.workers.dev";
-// Club 35's public address (guests' cards and the staff page). Set CLUB35_URL once club35.sanjugo.co.uk is live.
+// Sanjugo Club's public address (guests' cards and the staff page). Set CLUB35_URL once club35.sanjugo.co.uk is live.
 const club35Url = (env) => String(env.CLUB35_URL || "https://sanjugo-club35.rapid-dust-8baf.workers.dev").replace(/\/+$/, "");
 const PLATFORM_NAMES = { instagram: "Instagram", facebook: "Facebook", youtube: "YouTube Shorts", tiktok: "TikTok", gbp: "Google Business" };
 
@@ -3699,19 +3699,19 @@ async function campRoute(request, env, url, viewer) {
   throw new HttpError(404, "Unknown request");
 }
 
-// /api/club35/… — Club 35 is its own app (sanjugo-club35, with its own database). Managers run it from here:
-// Creator Studio checks the sign-in, then passes the request to Club 35 over the CLUB35 service binding (AdminApi),
+// /api/club35/… — Sanjugo Club is its own app (sanjugo-club35, with its own database). Managers run it from here:
+// Creator Studio checks the sign-in, then passes the request to Sanjugo Club over the CLUB35 service binding (AdminApi),
 // which can't be reached from the internet. Admins can change things; other signed-in roles can look.
 async function club35Route(request, env, url, viewer) {
   if (viewer.accessEnabled && !viewer.member) throw new HttpError(401, "Sign in first.");
   const role = !viewer.accessEnabled ? "admin" : viewer.member.role;
-  if (role === "video" || role === "reviews") throw new HttpError(403, "Club 35 isn't part of your role.");
-  if (!env.CLUB35) throw new HttpError(503, "Club 35 isn't connected yet (the CLUB35 service binding is missing).");
+  if (role === "video" || role === "reviews") throw new HttpError(403, "Sanjugo Club isn't part of your role.");
+  if (!env.CLUB35) throw new HttpError(503, "Sanjugo Club isn't connected yet (the CLUB35 service binding is missing).");
   const POST = request.method === "POST";
   const body = POST ? await request.json().catch(() => ({})) : null;
   const who = { id: viewer.member ? viewer.member.id : null, name: viewer.member ? viewer.member.name : "Admin", role };
   const r = await env.CLUB35.call(url.pathname.replace(/^\/api\/club35\/?/, ""), { method: POST ? "POST" : "GET", query: Object.fromEntries(url.searchParams), body, who });
-  if (!r || !r.ok) return json({ error: (r && r.error) || "Club 35 didn't answer — try again." }, (r && r.status) || 502);
+  if (!r || !r.ok) return json({ error: (r && r.error) || "Sanjugo Club didn't answer — try again." }, (r && r.status) || 502);
   return json(r.data);
 }
 

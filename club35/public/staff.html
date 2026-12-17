@@ -4,15 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<title>Club 35 · Staff</title>
+<title>Sanjugo Club · Staff</title>
 <meta name="theme-color" content="#110e0c">
-<meta name="apple-mobile-web-app-title" content="Club 35">
+<meta name="apple-mobile-web-app-title" content="Sanjugo Club">
 <meta name="format-detection" content="telephone=no">
 <link rel="icon" href="/club-assets/logo.png">
-<!-- Club 35 staff page, on a branch phone or iPad. A manager sets the device up from Creator Studio → Club 35 → Staff & devices.
+<!-- Sanjugo Club staff page, on a branch phone or iPad. A manager sets the device up from Creator Studio → Sanjugo Club → Staff & devices.
      Every action needs the staff member's own 4-digit PIN; it locks after each guest and after a minute without use.
      Staff scan a guest's QR (or type their code / mobile), type the food and drink total and the till receipt number,
-     choose what comes off (nothing, Koban or Gold 10%), confirm, and press the matching Club 35 button on the till. -->
+     choose what comes off (nothing, Koban or Gold 10%), confirm, and press the matching Sanjugo Club button on the till. -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js" integrity="sha512-pUhApVQtLbnpLtJn6DuzDD5o2xtmLJnJ7oBoMsBnzOkVkpqofGLGPaBJ6ayD2zQe3lCgCibhJBi4cj5wAxwVKA==" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
 <style>
   @font-face{font-family:Outfit;font-style:normal;font-weight:100 900;font-display:swap;src:url(/club-assets/outfit-latin.woff2) format('woff2')}
@@ -49,6 +49,14 @@
   .item b{ font-size:19px; }
   .item span{ color:var(--mute); font-size:15px; }
   .item em{ margin-left:auto; font-style:normal; font-weight:700; white-space:nowrap; }
+  .fbtop{ background:transparent; color:#f4ede5; border:1px solid rgba(244,237,229,.35); border-radius:10px; padding:6px 12px; font-size:14px; flex:none; }
+  .fbwrap{ position:fixed; inset:0; z-index:60; background:rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; padding:18px; }
+  .fbwrap[hidden]{ display:none; }
+  .fbbox{ max-width:520px; width:100%; display:grid; gap:12px; }
+  .fbbox textarea{ font:inherit; font-size:18px; width:100%; padding:14px 16px; border:1.5px solid #CFC7BA; border-radius:14px; resize:vertical; min-height:120px; }
+  .fbbox input{ font-size:18px; }
+  .fbrow{ display:flex; gap:10px; }
+  .fbrow .btn{ flex:1; }
   .err{ background:var(--bad-soft); color:var(--bad); border-radius:12px; padding:11px 14px; font-size:15.5px; margin-top:12px; }
   .warn{ background:var(--amber-soft); color:var(--amber); border-radius:12px; padding:11px 14px; font-size:15.5px; margin-top:12px; }
   .ok{ background:var(--ok-soft); color:var(--ok); border-radius:16px; padding:22px 18px; text-align:center; }
@@ -114,7 +122,17 @@
 </style>
 </head>
 <body>
-<header><img src="/club-assets/logo.png" alt="Sanjugo"><b>Club 35 · Staff</b><span id="dev"></span></header>
+<header><img src="/club-assets/logo.png" alt="Sanjugo"><b>Sanjugo Club · Staff</b><span id="dev"></span><button class="fbtop" type="button" id="fb-open">Feedback</button></header>
+<div class="fbwrap" id="fb" hidden role="dialog" aria-modal="true" aria-labelledby="fb-title">
+<form class="box fbbox" id="fb-form" novalidate>
+<h1 id="fb-title">Feedback</h1>
+<p class="muted">Something confusing, slow or broken? An idea? Tell us here. It goes straight to the Sanjugo team.</p>
+<textarea id="fb-text" rows="5" maxlength="1500" placeholder="What happened, or what would help?"></textarea>
+<input id="fb-name" placeholder="Your name (optional)" autocomplete="name">
+<p class="err" id="fb-err" hidden></p>
+<div class="fbrow"><button class="btn orange" type="submit" id="fb-send">Send</button><button class="btn ghost" type="button" id="fb-close">Close</button></div>
+</form>
+</div>
 <main id="app" aria-live="polite"><p class="muted">Loading…</p></main>
 <script>
 (function(){
@@ -157,11 +175,11 @@
   function renderSetup(problem){
     stopScan(); view = "setup";
     devEl.textContent = "";
-    app.innerHTML = "<h1>Set up this device</h1><p class='muted'>This page records Club 35 visits. A manager sets it up once.</p>" +
+    app.innerHTML = "<h1>Set up this device</h1><p class='muted'>This page records Sanjugo Club visits. A manager sets it up once.</p>" +
       "<div class='box'><label for='scode'><b>Type the 6-number set-up code</b></label>" +
       "<input id='scode' inputmode='numeric' autocomplete='one-time-code' maxlength='7' placeholder='123 456' style='font-size:26px;letter-spacing:.2em;text-align:center;margin:8px 0'>" +
       "<button class='btn wide' id='scodego'>Set up</button>" +
-      "<p class='small' style='margin:10px 0 0'>Manager: Creator Studio → Club 35 → Staff &amp; devices → Add device (or New set-up code) shows the code. Scanning its QR with this device's camera works too.</p>" +
+      "<p class='small' style='margin:10px 0 0'>Manager: Creator Studio → Sanjugo Club → Staff &amp; devices → Add device (or New set-up code) shows the code. Scanning its QR with this device's camera works too.</p>" +
       "<p class='small' style='margin:6px 0 0'>Tip: add this page to the home screen afterwards, so staff open it with one tap.</p></div>" +
       (problem ? "<div class='err'>" + h(problem) + "</div>" : "");
     var inp = document.getElementById("scode");
@@ -194,7 +212,7 @@
   function renderLock(){
     // Messages sit under the keypad in a fixed-height slot, so the keys never move while someone is typing.
     app.innerHTML = "<div class='pinwrap'>" +
-      "<h1>Staff PIN</h1><p class='muted'>Type your 4-digit PIN. It's on every Club 35 action.</p>" +
+      "<h1>Staff PIN</h1><p class='muted'>Type your 4-digit PIN. It's on every Sanjugo Club action.</p>" +
       "<div class='dots' id='dots'>" + [0,1,2,3].map(function(i){ return "<i class='" + (i < typed.length ? "on" : "") + "'></i>"; }).join("") + "</div>" +
       "<div class='pad'>" + ["1","2","3","4","5","6","7","8","9","","0","⌫"].map(function(k){
         return k === "" ? "<span></span>" : "<button type='button' class='" + (k === "⌫" ? "fn" : "") + "' data-k='" + k + "' aria-label='" + (k === "⌫" ? "Delete" : k) + "'>" + k + "</button>"; }).join("") + "</div>" +
@@ -231,7 +249,7 @@
     app.innerHTML = bar() +
       (msg ? "<div class='ok' style='padding:12px;margin-bottom:16px;font-weight:600'>" + h(msg) + "</div>" : "") +
       "<h1>Find a guest</h1>" +
-      (closed ? "<div class='warn'>Club 35 is switched off in Creator Studio → Club 35 → Settings. You can still look guests up.</div>" : "") +
+      (closed ? "<div class='warn'>Sanjugo Club is switched off in Creator Studio → Sanjugo Club → Settings. You can still look guests up.</div>" : "") +
       "<button class='btn orange big wide' id='scan' style='margin-top:12px'>Scan their card</button>" +
       "<p class='small' style='margin:16px 0 6px'>Or type their 6-number redeem code, member code, mobile, or the last 4 digits of their mobile:</p>" +
       "<form class='search' id='sf'><input id='q' type='search' autocomplete='off' autocapitalize='characters' spellcheck='false' placeholder='482 913, A4821 or 0123' aria-label='Redeem code, member code or mobile'>" +
@@ -378,7 +396,7 @@
     if (gold) tags.push("<span class='tag gold'>Gold · " + rules.goldPercent + "% off · " + m.goldUsesLeft + " of " + rules.goldUses + " left · earns " + m.rate + "× " + h(u()) + "</span>");
     if (m.welcomeLeft > 0) tags.push(m.welcomeLocked ? "<span class='tag wait'>Welcome £" + Math.min(m.welcomeLeft / 100, rules.welcomeCap) + " · from next visit</span>" : "<span class='tag ok'>Welcome " + gbp(m.welcomeAvail) + " ready</span>");
     if (m.earnedAvail > 0) tags.push("<span class='tag ok'>Can use up to " + gbp(m.earnedAvail) + "</span>");
-    // From OpenTable once it's connected (Club 35 → Settings → Connections); until then there's never a booking here.
+    // From OpenTable once it's connected (Sanjugo Club → Settings → Connections); until then there's never a booking here.
     if (m.booking) tags.push("<span class='tag ok'>Booked on " + h(m.booking.system) + (m.booking.at ? " " + h(new Date(m.booking.at).toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit", timeZone: "Europe/London"})) : "") + (m.booking.party ? " · " + h(m.booking.party) : "") + "</span>");
     (m.bonuses || []).forEach(function(b){ tags.push("<span class='tag bonus'>" + h(b.name) + ": " + h(b.label) + " today" + (b.minBill ? " on £" + b.minBill + "+" : "") + "</span>"); });
     if (F.redeem) tags.push("<span class='tag ok'>Redeem code " + h(F.redeem.code.slice(0, 3) + " " + F.redeem.code.slice(3)) + " · they asked for " + gbp(F.redeem.amount) + " off</span>");
@@ -386,7 +404,7 @@
     var q = quote(), minP = Math.round(rules.minBill * 100), sub = pence(F.bill);
     var chips = [];
     for (var a = rules.step * 100; a <= m.maxOff; a += rules.step * 100) chips.push(a);
-    var takeTill = F.take === "koban" ? "Club 35 Koban" : F.take === "gold10" ? "Club 35 Gold 10%" : "";
+    var takeTill = F.take === "koban" ? "Sanjugo Club Koban" : F.take === "gold10" ? "Sanjugo Club Gold 10%" : "";
     app.innerHTML = bar() +
       "<button class='back' id='back'>← Find another guest</button>" +
       "<div class='box'><div style='display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap'><div style='flex:1;min-width:0'><h1 class='" + (gold ? "gold-h" : "") + "'>" + h(fullName(m)) + "</h1>" +
@@ -394,7 +412,7 @@
       "<div class='pts'>" + n(m.points) + "<small>" + h(u()) + " · " + gbp(m.worth) + "</small></div></div>" +
       (tags.length ? "<div class='tags'>" + tags.join("") + "</div>" : "") + "</div>" +
       (warn ? "<div class='err'>" + h(warn) + "</div>" : "") +
-      (closed ? "<div class='warn'>Club 35 is switched off in Settings.</div>" :
+      (closed ? "<div class='warn'>Sanjugo Club is switched off in Settings.</div>" :
       "<h2>Tonight's bill</h2><div class='box'>" +
         "<label class='lbl' for='bill'>Food and drink total, £ (before service charge)</label>" +
         "<input id='bill' type='text' inputmode='decimal' autocomplete='off' placeholder='0.00' value='" + h(F.bill) + "'>" +
@@ -464,7 +482,7 @@
     var v = last.visit, m = last.member;
     app.innerHTML = bar() +
       "<div class='ok'><b>+" + n(v.earned) + " " + h(u()) + "</b>" + (v.bonusPoints ? "<div style='margin-top:4px;font-size:16px'>incl. +" + n(v.bonusPoints) + " " + h(v.bonusName) + " bonus — tell them!</div>" : "") + "<div style='margin-top:6px;font-size:17px'>" + h(m.firstName) + " now has " + n(m.points) + " " + h(u()) + " (" + gbp(m.worth) + ")</div></div>" +
-      (v.off ? "<div class='till'>On the till, press <b>" + (v.take === "gold10" ? "Club 35 Gold 10%" : "Club 35 Koban") + "</b> and take <b>" + gbp(v.off) + "</b> off.<br><span class='small'>Receipt " + h(v.receipt) + (v.redeemUsed ? " · redeem code " + h(v.redeemUsed.slice(0, 3) + " " + v.redeemUsed.slice(3)) + " used" : "") + "</span></div>" : "<p class='muted' style='margin-top:12px'>Nothing to change on the till. Receipt " + h(v.receipt) + ".</p>") +
+      (v.off ? "<div class='till'>On the till, press <b>" + (v.take === "gold10" ? "Sanjugo Club Gold 10%" : "Sanjugo Club Koban") + "</b> and take <b>" + gbp(v.off) + "</b> off.<br><span class='small'>Receipt " + h(v.receipt) + (v.redeemUsed ? " · redeem code " + h(v.redeemUsed.slice(0, 3) + " " + v.redeemUsed.slice(3)) + " used" : "") + "</span></div>" : "<p class='muted' style='margin-top:12px'>Nothing to change on the till. Receipt " + h(v.receipt) + ".</p>") +
       (v.goldUp ? "<div class='ok' style='margin-top:12px;background:#F6EBD2;color:#7A5A12'><b style='font-size:22px'>They're Gold now</b>Tell them: 2 " + h(u()) + " per £1 and two 10% off visits this year.</div>" : "") +
       (v.flagged ? "<div class='warn'>Over £" + rules.flagOver + ": recorded and flagged for a manager to check.</div>" : "") +
       "<div class='row2' style='margin-top:16px'><button class='btn orange' id='next'>Next guest</button><button class='btn ghost' id='und'>Undo</button></div>" +
@@ -492,6 +510,34 @@
   if (sm) { history.replaceState(null, "", location.pathname); setup(sm[1]); }
   else if (saved()) load();
   else renderSetup();
+
+  /* team preview: Feedback → Creator Studio → Sanjugo Club → Log and Overview (with this device's branch) */
+  function $f(id){ return document.getElementById(id); }
+  $f("fb-open").addEventListener("click", function(){
+    $f("fb-err").hidden = true;
+    if (staff && !$f("fb-name").value) $f("fb-name").value = staff.name;
+    $f("fb").hidden = false; $f("fb-text").focus();
+  });
+  $f("fb-close").addEventListener("click", function(){ $f("fb").hidden = true; });
+  $f("fb").addEventListener("click", function(e){ if (e.target.id === "fb") $f("fb").hidden = true; });
+  $f("fb-form").addEventListener("submit", function(e){
+    e.preventDefault();
+    var text = $f("fb-text").value.trim(), err = $f("fb-err"); err.hidden = true;
+    if (text.length < 2) { err.textContent = "Type what you think first."; err.hidden = false; return; }
+    var btn = $f("fb-send"); if (btn.disabled) return; btn.disabled = true;
+    var s = saved(), hd = {"Content-Type": "application/json"};
+    if (s && s.token) hd["X-Device"] = s.token;
+    fetch("/api/feedback", {method: "POST", headers: hd, body: JSON.stringify({ text: text, name: $f("fb-name").value.trim(), from: "staff", screen: view })})
+      .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){ if (!r.ok) throw new Error(d.error || "Couldn't send — try again."); }); })
+      .then(function(){ $f("fb-text").value = ""; $f("fb").hidden = true; flash("Thank you. The team will read it."); })
+      .catch(function(x){ err.textContent = x.message; err.hidden = false; })
+      .then(function(){ btn.disabled = false; });
+  });
+  function flash(msg){
+    var t = document.createElement("div"); t.textContent = msg;
+    t.style.cssText = "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#110e0c;color:#f4ede5;padding:12px 18px;border-radius:12px;font-size:16px;z-index:70;box-shadow:0 6px 20px rgba(0,0,0,.25)";
+    document.body.appendChild(t); setTimeout(function(){ t.remove(); }, 3500);
+  }
 })();
 </script>
 </body>
